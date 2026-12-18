@@ -478,10 +478,30 @@
     });
     if (domainEl) domainEl.addEventListener('change', syncPreview);
 
-    // random key
+    // random key — generated server-side so the workspace key rule is applied.
     const randBtn = form.querySelector('[data-random-key]');
-    if (randBtn) randBtn.addEventListener('click', () => {
-      if (keyEl) { keyEl.value = randomKey(); keyEl.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (randBtn) randBtn.addEventListener('click', async () => {
+      const applyKey = (k) => {
+        if (keyEl && k) { keyEl.value = k; keyEl.dispatchEvent(new Event('input', { bubbles: true })); }
+      };
+      const wsSlug = form.getAttribute('data-ws') || '';
+      if (!wsSlug || typeof fetch !== 'function') { applyKey(randomKey()); return; }
+      randBtn.disabled = true;
+      try {
+        const domain = (domainEl && domainEl.value) || '';
+        const res = await fetch(`/${encodeURIComponent(wsSlug)}/links/random-key?domain=${encodeURIComponent(domain)}`, {
+          credentials: 'same-origin',
+          headers: { 'Accept': 'application/json' },
+        });
+        if (!res.ok) throw new Error('key generation failed');
+        const data = await res.json();
+        if (!data.key) throw new Error('empty key');
+        applyKey(data.key);
+      } catch (e) {
+        applyKey(randomKey());
+      } finally {
+        randBtn.disabled = false;
+      }
     });
 
     // UTM template quick-fill
@@ -764,6 +784,22 @@
     const base = trigger.getAttribute('data-builder-base');
     if (!base) return;
     window.htmx.ajax('GET', base + '?url=' + encodeURIComponent(text), { target: '#modal-root', swap: 'innerHTML' });
+  });
+
+  // import modal tabs (delegated: works after HTMX modal swaps)
+  document.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('[data-import-tab]') : null;
+    if (!btn) return;
+    const root = btn.closest('[data-import-tabs]') || document;
+    const which = btn.getAttribute('data-import-tab');
+    root.querySelectorAll('[data-import-tab]').forEach((b) => {
+      const on = b === btn;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    root.querySelectorAll('[data-import-panel]').forEach((p) => {
+      p.hidden = p.getAttribute('data-import-panel') !== which;
+    });
   });
 
   // expose for debugging

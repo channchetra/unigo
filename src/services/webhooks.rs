@@ -20,7 +20,7 @@ pub fn is_valid_trigger(t: &str) -> bool {
     WEBHOOK_TRIGGERS.iter().any(|(id, _)| *id == t)
 }
 
-pub fn webhook_from_row(row: &rusqlite::Row) -> rusqlite::Result<Webhook> {
+pub fn webhook_from_row(row: &crate::dbapi::Row) -> crate::dbapi::Result<Webhook> {
     let triggers_raw: String = row.get("triggers")?;
     let triggers: Vec<String> = serde_json::from_str(&triggers_raw).unwrap_or_default();
     Ok(Webhook {
@@ -82,7 +82,7 @@ pub fn spawn_dispatch(state: &Arc<AppState>, workspace_id: &str, event: &str, da
                  FROM webhooks w WHERE w.workspace_id = ?1 AND w.disabled_at IS NULL",
             )?;
             let rows = stmt.query_map([workspace_id], webhook_from_row)?;
-            rows.collect::<rusqlite::Result<Vec<_>>>()
+            rows.collect::<crate::dbapi::Result<Vec<_>>>()
         })
         .unwrap_or_default();
 
@@ -138,7 +138,7 @@ async fn deliver(state: &AppState, hook: &Webhook, event: &str, data: &Value) {
         c.execute(
             "INSERT INTO webhook_deliveries (id, webhook_id, event, url, status_code, success, error, duration_ms, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-            rusqlite::params![
+            crate::dbapi::params![
                 delivery_id,
                 hook.id,
                 event,
@@ -153,7 +153,7 @@ async fn deliver(state: &AppState, hook: &Webhook, event: &str, data: &Value) {
         if success {
             c.execute(
                 "UPDATE webhooks SET last_status = ?1, last_delivery_at = ?2, consecutive_failures = 0 WHERE id = ?3",
-                rusqlite::params![status_code, created_at, hook.id],
+                crate::dbapi::params![status_code, created_at, hook.id],
             )?;
         } else {
             c.execute(
@@ -161,7 +161,7 @@ async fn deliver(state: &AppState, hook: &Webhook, event: &str, data: &Value) {
                  consecutive_failures = consecutive_failures + 1,
                  disabled_at = CASE WHEN consecutive_failures + 1 >= 15 THEN ?2 ELSE disabled_at END
                  WHERE id = ?3",
-                rusqlite::params![status_code, created_at, hook.id],
+                crate::dbapi::params![status_code, created_at, hook.id],
             )?;
         }
         Ok(())

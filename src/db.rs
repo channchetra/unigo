@@ -1,12 +1,75 @@
-//! SQLite storage. UniGo embeds SQLite (WAL mode) so it has no external database
-//! dependency; a single serialized connection keeps writes safe and quick.
+//! libSQL storage.
+//!
+//! UniGo stores everything in a libSQL database (the SQLite-compatible engine
+//! from Turso). By default this is an embedded local database file so a single
+//! binary has zero external dependencies; set `UNIGO_DATABASE_URL` to a remote
+//! `sqld` / Turso endpoint to share one database across multiple UniGo
+//! instances (HA), optionally with an embedded replica for local reads.
+//!
+//! All access goes through [`crate::dbapi`], a synchronous facade over the
+//! async libSQL SDK: one dedicated worker thread owns the database connection
+//! and operations are serialized by `op_lock`, preserving the previous
+//! single-connection semantics.
 use parking_lot::Mutex;
-use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::Serialize;
-use std::path::Path;
+use std::path::PathBuf;
+
+use crate::config::Config;
+use crate::dbapi::{self, BackendConfig, Connection, OptionalExtension, Transaction};
 
 pub struct Db {
-    conn: Mutex<Connection>,
+    client: dbapi::Client,
+    op_lock: Mutex<()>,
+}
+
+/// Resolve the configured storage backend from environment configuration.
+pub fn backend_from_config(config: &Config) -> BackendConfig {
+    let raw = config
+        .database_url
+        .as_deref()
+        .map(str::trim)
+        .unwrap_or("");
+    if raw.is_empty() {
+        return BackendConfig::Local {
+            path: config.data_dir.join("unigo.db"),
+        };
+    }
+    let remote = raw.starts_with("http://")
+        || raw.starts_with("https://")
+        || raw.starts_with("libsql://")
+        || raw.starts_with("wss://")
+        || raw.starts_with("ws://");
+    if remote {
+        let token = config.database_auth_token.clone().unwrap_or_default();
+        if let Some(path) = &config.database_replica_path {
+            return BackendConfig::Replica {
+                path: path.clone(),
+                url: raw.to_string(),
+                auth_token: token,
+                sync_secs: config.database_sync_secs,
+            };
+        }
+        return BackendConfig::Remote {
+            url: raw.to_string(),
+            auth_token: token,
+        };
+    }
+    let path = raw.strip_prefix("file:").unwrap_or(raw);
+    BackendConfig::Local {
+        path: PathBuf::from(path),
+    }
+}
+
+fn has_column(conn: &Connection, table: &str, column: &str) -> dbapi::Result<bool> {
+    let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+    let rows = stmt.query_map((), |r| r.get::<_, String>("name"))?;
+    let mut found = false;
+    for name in rows {
+        if name? == column {
+            found = true;
+        }
+    }
+    Ok(found)
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -26,46 +89,54 @@ pub struct Usage {
 }
 
 impl Db {
-    pub fn open(path: &Path) -> rusqlite::Result<Self> {
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        let conn = Connection::open(path)?;
-        Self::init(conn)
+    /// Open the libSQL database described by `config` and apply schema
+    /// migrations. Works for local, remote and embedded-replica modes.
+    pub fn open(config: &Config) -> dbapi::Result<Self> {
+        let backend = backend_from_config(config);
+        let client = dbapi::Client::spawn(backend)?;
+        let db = Db {
+            client,
+            op_lock: Mutex::new(()),
+        };
+        db.init_schema()?;
+        Ok(db)
     }
 
-    fn init(conn: Connection) -> rusqlite::Result<Self> {
-        conn.pragma_update(None, "journal_mode", "WAL")?;
-        conn.pragma_update(None, "synchronous", "NORMAL")?;
-        conn.pragma_update(None, "foreign_keys", "ON")?;
-        conn.busy_timeout(std::time::Duration::from_secs(5))?;
-        conn.execute_batch(SCHEMA)?;
-        // Lightweight forward migration for databases created before group
-        // support existed.
-        let has_via_group = conn
-            .prepare("PRAGMA table_info(workspace_members)")?
-            .query_map([], |r| r.get::<_, String>("name"))?
-            .filter_map(|r| r.ok())
-            .any(|name| name == "via_group_id");
-        if !has_via_group {
-            conn.execute_batch("ALTER TABLE workspace_members ADD COLUMN via_group_id TEXT")?;
-        }
-        Ok(Db {
-            conn: Mutex::new(conn),
+    fn init_schema(&self) -> dbapi::Result<()> {
+        self.with(|conn| {
+            conn.execute_batch(SCHEMA)?;
+            // Lightweight forward migrations for databases created by older
+            // versions of UniGo.
+            if !has_column(conn, "workspace_members", "via_group_id")? {
+                conn.execute_batch("ALTER TABLE workspace_members ADD COLUMN via_group_id TEXT")?;
+            }
+            if !has_column(conn, "workspaces", "key_rule")? {
+                conn.execute_batch("ALTER TABLE workspaces ADD COLUMN key_rule TEXT")?;
+            }
+            Ok(())
         })
     }
 
-    pub fn with<T>(&self, f: impl FnOnce(&mut Connection) -> rusqlite::Result<T>) -> rusqlite::Result<T> {
-        let mut guard = self.conn.lock();
-        f(&mut guard)
+    pub fn with<T>(&self, f: impl FnOnce(&mut Connection) -> dbapi::Result<T>) -> dbapi::Result<T> {
+        let _guard = self.op_lock.lock();
+        let mut conn = dbapi::connection(self.client.clone());
+        f(&mut conn)
     }
 
-    pub fn tx<T>(&self, f: impl FnOnce(&mut Transaction) -> rusqlite::Result<T>) -> rusqlite::Result<T> {
-        let mut guard = self.conn.lock();
-        let mut tx = guard.transaction()?;
-        let out = f(&mut tx)?;
-        tx.commit()?;
-        Ok(out)
+    pub fn tx<T>(&self, f: impl FnOnce(&mut Transaction) -> dbapi::Result<T>) -> dbapi::Result<T> {
+        let _guard = self.op_lock.lock();
+        self.client.begin()?;
+        let mut tx = dbapi::transaction(self.client.clone());
+        match f(&mut tx) {
+            Ok(out) => {
+                self.client.commit()?;
+                Ok(out)
+            }
+            Err(e) => {
+                let _ = self.client.rollback();
+                Err(e)
+            }
+        }
     }
 
     pub fn meta_get(&self, key: &str) -> Option<String> {
@@ -78,20 +149,44 @@ impl Db {
         .flatten()
     }
 
-    pub fn meta_set(&self, key: &str, value: &str) {
+    /// Atomically initialize a meta value if missing and return the stored
+    /// value (safe when several HA instances start at the same time).
+    pub fn meta_ensure(&self, key: &str, value: &str) -> Option<String> {
         let _ = self.with(|c| {
             c.execute(
-                "INSERT INTO meta (key, value) VALUES (?1, ?2)
-                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                params![key, value],
+                "INSERT OR IGNORE INTO meta (key, value) VALUES (?1, ?2)",
+                crate::dbapi::params![key, value],
             )
         });
+        self.meta_get(key)
     }
 
     pub fn health(&self) -> bool {
-        self.with(|c| c.query_row("SELECT 1", [], |r| r.get::<_, i64>(0)))
+        self.with(|c| c.query_row("SELECT 1", (), |r| r.get::<_, i64>(0)))
             .is_ok()
     }
+
+    /// Storage mode label: `local`, `remote` or `replica`.
+    pub fn mode(&self) -> &'static str {
+        self.client.mode()
+    }
+}
+
+/// Random-key generation rule configured for a workspace (empty = default).
+pub fn workspace_key_rule(db: &Db, workspace_id: &str) -> Option<String> {
+    db.with(|c| {
+        c.query_row(
+            "SELECT key_rule FROM workspaces WHERE id = ?1",
+            [workspace_id],
+            |r| r.get::<_, Option<String>>(0),
+        )
+        .optional()
+    })
+    .ok()
+    .flatten()
+    .flatten()
+    .map(|s| s.trim().to_string())
+    .filter(|s| !s.is_empty())
 }
 
 pub fn workspace_usage(db: &Db, workspace_id: &str) -> Usage {
@@ -195,6 +290,7 @@ CREATE TABLE IF NOT EXISTS workspaces (
   slug TEXT NOT NULL UNIQUE COLLATE NOCASE,
   logo_url TEXT,
   primary_domain TEXT NOT NULL,
+  key_rule TEXT,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );

@@ -2,7 +2,7 @@
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::Response;
-use rusqlite::OptionalExtension;
+use crate::dbapi::OptionalExtension;
 use serde_json::json;
 
 use crate::auth;
@@ -64,7 +64,7 @@ pub async fn account_update(
             .with(|c| {
                 c.query_row(
                     "SELECT COUNT(*) FROM users WHERE email = ?1 COLLATE NOCASE AND id != ?2",
-                    rusqlite::params![email, user.id],
+                    crate::dbapi::params![email, user.id],
                     |r| r.get::<_, i64>(0),
                 )
             })
@@ -88,7 +88,7 @@ pub async fn account_update(
     state.db.with(|c| {
         c.execute(
             "UPDATE users SET name = ?1, email = ?2, avatar_url = ?3 WHERE id = ?4",
-            rusqlite::params![name, email, avatar_url, user.id],
+            crate::dbapi::params![name, email, avatar_url, user.id],
         )
     })?;
     let dest = "/account/settings";
@@ -146,12 +146,12 @@ pub async fn password_update(
     state.db.tx(|tx| {
         tx.execute(
             "UPDATE users SET password_hash = ?1 WHERE id = ?2",
-            rusqlite::params![hash, user.id],
+            crate::dbapi::params![hash, user.id],
         )?;
         if let Some(current_hash) = &current_token_hash {
             tx.execute(
                 "DELETE FROM sessions WHERE user_id = ?1 AND token_hash != ?2",
-                rusqlite::params![user.id, current_hash],
+                crate::dbapi::params![user.id, current_hash],
             )?;
         }
         Ok(())

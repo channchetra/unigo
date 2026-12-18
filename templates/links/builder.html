@@ -3,7 +3,7 @@
 {% set action_url = "/" ~ ws.slug ~ "/links/" ~ values.id if is_edit else "/" ~ ws.slug ~ "/links" %}
 <div class="modal-backdrop">
   <div class="modal builder-modal" role="dialog" aria-modal="true" aria-label="{{ 'Edit link' if is_edit else 'Create a new link' }}">
-    <form class="builder-form" data-builder-form data-scheme="{{ scheme }}" method="post" action="{{ action_url }}"
+    <form class="builder-form" data-builder-form data-ws="{{ ws.slug }}" data-key-rule="{{ key_rule }}" data-scheme="{{ scheme }}" method="post" action="{{ action_url }}"
           hx-post="{{ action_url }}" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]">
       <div class="builder-head">
         <div class="builder-head-title">
@@ -43,7 +43,7 @@
               </div>
               <button type="button" class="btn btn-secondary btn-icon" style="height:38px;width:38px" data-random-key title="Generate a random key" aria-label="Generate a random key">{{ icons.icon("shuffle") }}</button>
             </div>
-            <p class="hint">Letters, numbers, dashes and slashes are allowed. Leave as-is to keep this key.</p>
+            <p class="hint">Letters, numbers, dashes and slashes are allowed. {% if key_rule %}Random keys follow the workspace rule <code class="font-mono">{{ key_rule }}</code>.{% else %}Random keys default to 7 characters.{% endif %} <a class="link" href="/{{ ws.slug }}/settings">Change rule</a></p>
           </div>
 
           <div>

@@ -2,7 +2,7 @@
 use axum::extract::{ConnectInfo, Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use rusqlite::OptionalExtension;
+use crate::dbapi::OptionalExtension;
 use serde_json::json;
 use std::net::SocketAddr;
 
@@ -261,7 +261,7 @@ pub async fn register_post(
     let inserted = state.db.with(|c| {
         c.execute(
             "INSERT INTO users (id, name, email, password_hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-            rusqlite::params![user_id, name, email, password_hash, now],
+            crate::dbapi::params![user_id, name, email, password_hash, now],
         )
     });
     if let Err(e) = inserted {
@@ -408,7 +408,7 @@ pub async fn invite_accept(
         .with(|c| {
             c.query_row(
                 "SELECT COUNT(*) FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2",
-                rusqlite::params![ws.id, user.id],
+                crate::dbapi::params![ws.id, user.id],
                 |r| r.get::<_, i64>(0),
             )
         })
@@ -419,11 +419,11 @@ pub async fn invite_accept(
         let result = state.db.tx(|tx| {
             tx.execute(
                 "INSERT OR IGNORE INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?1, ?2, ?3, ?4)",
-                rusqlite::params![ws.id, user.id, role.as_str(), now_ms()],
+                crate::dbapi::params![ws.id, user.id, role.as_str(), now_ms()],
             )?;
             tx.execute(
                 "UPDATE workspace_invites SET accepted_at = ?1, accepted_by = ?2 WHERE id = ?3",
-                rusqlite::params![now_ms(), user.id, invite_id],
+                crate::dbapi::params![now_ms(), user.id, invite_id],
             )?;
             Ok(())
         });

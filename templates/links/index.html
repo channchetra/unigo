@@ -9,7 +9,7 @@
 </button>
 {% endblock %}
 {% block content %}
-<form id="links-filters" class="toolbar" hx-get="/{{ ws.slug }}/links" hx-target="#links-list" hx-select="#links-list" hx-swap="outerHTML" hx-push-url="true">
+<form id="links-filters" class="toolbar" hx-get="/{{ ws.slug }}/links" hx-target="#links-list" hx-select="#links-list" hx-swap="outerHTML" hx-push-url="true" hx-disinherit="hx-select hx-push-url">
   <div class="toolbar-left">
     <div class="search-box">
       {{ icons.icon("search") }}
@@ -44,7 +44,7 @@
       <button type="button" class="btn btn-secondary btn-icon" data-menu-toggle aria-label="More link options">{{ icons.icon("dots") }}</button>
       <div class="menu">
         <div class="menu-label">Import &amp; export</div>
-        <button type="button" class="menu-item" hx-get="/{{ ws.slug }}/links/import" hx-target="#modal-root" hx-swap="innerHTML" data-menu-close>{{ icons.icon("upload") }} Import from CSV</button>
+        <button type="button" class="menu-item" hx-get="/{{ ws.slug }}/links/import" hx-target="#modal-root" hx-swap="innerHTML" data-menu-close>{{ icons.icon("upload") }} Import links (CSV / Excel / Sheets)</button>
         <a class="menu-item" href="/{{ ws.slug }}/links/export">{{ icons.icon("download") }} Export links as CSV</a>
         <div class="menu-sep"></div>
         <a class="menu-item" href="/{{ ws.slug }}/links/new" hx-get="/{{ ws.slug }}/links/new" hx-target="#modal-root" hx-swap="innerHTML" data-menu-close>{{ icons.icon("plus") }} New link</a>
@@ -86,7 +86,7 @@
       <p>Shorten a long URL, generate a QR code, protect it with a password, or target visitors by country and device — all from one link.</p>
       <div class="flex items-center gap-2 flex-wrap justify-center">
         <button type="button" class="btn btn-primary" hx-get="/{{ ws.slug }}/links/new" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("plus") }} Create link</button>
-        <button type="button" class="btn btn-secondary" hx-get="/{{ ws.slug }}/links/import" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("upload") }} Import CSV</button>
+        <button type="button" class="btn btn-secondary" hx-get="/{{ ws.slug }}/links/import" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("upload") }} Import links</button>
       </div>
       <p class="hint" style="margin-top:14px">Tip: press <span class="kbd subtle">C</span> anywhere to create a link, or paste any URL.</p>
     </div>

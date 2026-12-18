@@ -26,6 +26,9 @@ pub async fn general_page(
         "app_url": app_url(&state, &headers),
         "kv": state.kv.status(),
         "member_since": cx.ws.created_at,
+        "key_rule": crate::db::workspace_key_rule(&state.db, &cx.ws.id).unwrap_or_default(),
+        "db_mode": state.db.mode(),
+        "geoip_loaded": state.geoip.is_some(),
     });
     render_app(&state, &headers, &cx, "workspaceSettings", "General", "settings/general.html", extra)
 }
@@ -41,10 +44,22 @@ pub async fn general_update(
     let name = form.str("name").trim().to_string();
     let logo_url = form.trimmed("logo_url");
     let new_slug_raw = form.str("slug").trim().to_ascii_lowercase();
+    let key_rule_raw = form.str("key_rule").trim().to_string();
     let mut errors: Vec<String> = Vec::new();
     if name.is_empty() || name.chars().count() > 60 {
         errors.push("Workspace name must be 1-60 characters.".into());
     }
+    let key_rule = if key_rule_raw.is_empty() {
+        None
+    } else {
+        match validate_key_rule(&key_rule_raw) {
+            Ok(r) => Some(r),
+            Err(e) => {
+                errors.push(format!("Random key rule: {e}"));
+                None
+            }
+        }
+    };
     let logo_url = match logo_url {
         None => None,
         Some(v) => match normalize_url(&v) {
@@ -65,7 +80,7 @@ pub async fn general_update(
                     .with(|c| {
                         c.query_row(
                             "SELECT COUNT(*) FROM workspaces WHERE slug = ?1 COLLATE NOCASE AND id != ?2",
-                            rusqlite::params![s, cx.ws.id],
+                            crate::dbapi::params![s, cx.ws.id],
                             |r| r.get::<_, i64>(0),
                         )
                     })
@@ -97,20 +112,24 @@ pub async fn general_update(
             "form_name": name,
             "form_slug": new_slug_raw,
             "form_logo": logo_url.clone().unwrap_or_default(),
+            "key_rule": key_rule_raw,
+            "db_mode": state.db.mode(),
+            "geoip_loaded": state.geoip.is_some(),
         });
         if let Some(obj) = extra.as_object_mut() {
             obj.insert("ws_form".into(), json!({
                 "name": name,
                 "slug": new_slug_raw,
                 "logo_url": logo_url.unwrap_or_default(),
+                "key_rule": key_rule_raw,
             }));
         }
         return render_app(&state, &headers, &cx, "workspaceSettings", "General", "settings/general.html", extra);
     }
     state.db.with(|c| {
         c.execute(
-            "UPDATE workspaces SET name = ?1, slug = ?2, logo_url = ?3, updated_at = ?4 WHERE id = ?5",
-            rusqlite::params![name, new_slug, logo_url, now_ms(), cx.ws.id],
+            "UPDATE workspaces SET name = ?1, slug = ?2, logo_url = ?3, key_rule = ?4, updated_at = ?5 WHERE id = ?6",
+            crate::dbapi::params![name, new_slug, logo_url, key_rule, now_ms(), cx.ws.id],
         )
     })?;
     let dest = format!("/{new_slug}/settings");
@@ -287,7 +306,7 @@ pub async fn token_create(
         c.execute(
             "INSERT INTO tokens (id, workspace_id, user_id, name, hashed_key, partial_key, scopes, expires_at, created_at)
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-            rusqlite::params![id, cx.ws.id, cx.user.id, name, hashed, partial, scopes.join(" "), expires_at, now_ms()],
+            crate::dbapi::params![id, cx.ws.id, cx.user.id, name, hashed, partial, scopes.join(" "), expires_at, now_ms()],
         )
     })?;
     render_partial(
@@ -313,7 +332,7 @@ pub async fn token_delete(
     state.db.with(|c| {
         c.execute(
             "DELETE FROM tokens WHERE id = ?1 AND workspace_id = ?2",
-            rusqlite::params![id, cx.ws.id],
+            crate::dbapi::params![id, cx.ws.id],
         )
     })?;
     Ok(if headers.contains_key("hx-request") {
@@ -469,7 +488,7 @@ pub async fn webhook_create(
         c.execute(
             "INSERT INTO webhooks (id, workspace_id, name, url, secret, triggers, created_at, updated_at)
              VALUES (?1,?2,?3,?4,?5,?6,?7,?7)",
-            rusqlite::params![id, cx.ws.id, name, url, secret, serde_json::to_string(&triggers).unwrap_or_else(|_| "[]".into()), now],
+            crate::dbapi::params![id, cx.ws.id, name, url, secret, serde_json::to_string(&triggers).unwrap_or_else(|_| "[]".into()), now],
         )
     })?;
     if headers.contains_key("hx-request") {
@@ -515,7 +534,7 @@ pub async fn webhook_update(
         c.execute(
             "UPDATE webhooks SET name=?1, url=?2, triggers=?3, disabled_at=NULL, consecutive_failures=0, updated_at=?4
              WHERE id=?5 AND workspace_id=?6",
-            rusqlite::params![name, url, serde_json::to_string(&triggers).unwrap_or_else(|_| "[]".into()), now_ms(), id, cx.ws.id],
+            crate::dbapi::params![name, url, serde_json::to_string(&triggers).unwrap_or_else(|_| "[]".into()), now_ms(), id, cx.ws.id],
         )
     })?;
     if headers.contains_key("hx-request") {
@@ -535,7 +554,7 @@ pub async fn webhook_delete(
     state.db.with(|c| {
         c.execute(
             "DELETE FROM webhooks WHERE id = ?1 AND workspace_id = ?2",
-            rusqlite::params![id, cx.ws.id],
+            crate::dbapi::params![id, cx.ws.id],
         )
     })?;
     Ok(if headers.contains_key("hx-request") {

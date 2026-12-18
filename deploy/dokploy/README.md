@@ -1,27 +1,21 @@
-# Dokploy deployment files
+# Dokploy deployment
 
-Everything needed to deploy UniGo on [Dokploy](https://dokploy.com) with a
-one-click-style template or as a regular Compose service.
+This folder contains everything needed to deploy UniGo on
+[Dokploy](https://dokploy.com) by building from your Git repository — no
+GitHub Actions, no container registry and no external database are required.
 
-- `docker-compose.yml` — the production stack: `unigo` (published image
-  `ghcr.io/channchetra/unigo:latest`, built by
-  [`.github/workflows/docker-publish.yml`](../../.github/workflows/docker-publish.yml))
-  plus a private, persistent **Valkey** instance.
-- `template.toml` — Dokploy template config. Generates the domain (`${domain}`)
-  and a strong `UNIGO_APP_SECRET` (`${password:48}`), sets `UNIGO_BASE_URL` and
-  `UNIGO_DEFAULT_DOMAIN`, and routes the domain to the `unigo` service on port
-  `3000`.
-- `unigo.svg` — logo for the Dokploy template catalog.
-- `meta.entry.json` — entry to add to the catalog's root `meta.json` when
-  submitting to [`Dokploy/templates`](https://github.com/Dokploy/templates) as
-  `blueprints/unigo/`.
+- `docker-compose.yml` — `unigo` (built on the Dokploy server from the
+  repository's `Dockerfile`) + a private, persistent **Valkey** instance.
+  The image build downloads the pinned `ipverse/geo-ip-blocks` dataset and
+  compiles the GeoIP index inside the image.
+- `unigo.svg` — logo for your Dokploy service list.
 
-## Deploy with Dokploy (manual, from this repository)
+## Deploy from this repository
 
-1. In Dokploy create a **Compose** service and choose **Git** as the provider,
-   pointing at `https://github.com/channchetra/unigo`. Set the compose path to
-   `deploy/dokploy/docker-compose.yml`.
-2. Under **Environment**, add:
+1. In Dokploy create a **Compose** service. Choose **Git** as the provider and
+   point it at `https://github.com/channchetra/unigo` (branch `main`). Set the
+   compose path to `deploy/dokploy/docker-compose.yml`.
+2. Open the **Environment** tab and add:
 
    ```env
    UNIGO_BASE_URL=https://links.example.com
@@ -30,72 +24,81 @@ one-click-style template or as a regular Compose service.
    UNIGO_DISABLE_SIGNUPS=0
    ```
 
-   The domain in `UNIGO_BASE_URL` / `UNIGO_DEFAULT_DOMAIN` must match the domain
-   you map in step 3.
+   Optional variables (libSQL HA, Google Sheets proxy, GeoIP refresh, etc.) are
+   documented in [docs/configuration.md](../../docs/configuration.md). Leave
+   `UNIGO_DATABASE_URL` unset to use embedded libSQL in the `unigo-data` volume.
 3. Under **Domains**, add `links.example.com` pointing to service `unigo`,
-   port `3000`, with HTTPS enabled. Dokploy's Traefik terminates TLS and proxies
-   to the container, forwarding `Host`, `X-Forwarded-Proto` and
-   `X-Forwarded-For`.
-4. Click **Deploy**. Check the logs for `UniGo listening on 0.0.0.0:3000` and open
-   `https://links.example.com/health` — it should return `"status":"ok"` and
+   port `3000`, with HTTPS enabled. Dokploy's Traefik terminates TLS and
+   forwards `Host`, `X-Forwarded-Proto` and `X-Forwarded-For`.
+4. Click **Deploy**. Dokploy builds the image on the server (the first build
+   takes a few minutes; the GeoIP dataset is downloaded during the build) and
+   starts `unigo` + `valkey`. Follow the build/deploy logs.
+5. Check `https://links.example.com/health` — it should return
+   `"status":"ok"`, `"databaseEngine":"libsql"`, `"databaseMode":"local"` and
    `"backend":"valkey"`.
-5. Open the site and create your owner account. If you want a private
-   instance, set `UNIGO_DISABLE_SIGNUPS=1` in Dokploy's environment panel and
-   redeploy; existing users can still log in and invite links keep working.
+6. Open the site and create your owner account. To make the instance
+   invite-only afterwards, set `UNIGO_DISABLE_SIGNUPS=1` in Dokploy's
+   environment panel and redeploy; existing users can still log in and invite
+   links keep working.
 
-## Deploy from the Dokploy template catalog
+### Using a prebuilt image instead (built on your machine)
 
-If you maintain a Dokploy instance with external templates, copy this folder to
-`blueprints/unigo/` in a fork of `Dokploy/templates`, merge
-`meta.entry.json` into the root `meta.json`, and deploy **UniGo** from the
-dashboard. `template.toml` automatically:
+If you prefer not to build on the Dokploy server, build and push the image from
+your own machine with your own registry credentials:
 
-- creates the main domain and maps it to `unigo:3000`;
-- generates a 48-character `UNIGO_APP_SECRET`;
-- sets `UNIGO_BASE_URL=https://<domain>` and `UNIGO_DEFAULT_DOMAIN=<domain>`.
+```bash
+docker login registry.example.com
+IMAGE=registry.example.com/team/unigo:0.1.0 scripts/publish-image.sh
+```
+
+Then either set `UNIGO_IMAGE=registry.example.com/team/unigo:0.1.0` in Dokploy
+(redeploy; the image is used if present, and you can remove the `build:` block
+in a fork/override), or paste the compose file into a Dokploy Compose service
+with `image:` set to your tag and no `build:` section. To pull a private image,
+configure registry credentials in Dokploy.
 
 ## Custom short-link domains
 
-A custom short domain (e.g. `go.brand.com`) needs two steps:
+1. **DNS**: point `go.brand.com` (CNAME/A/ALIAS) at the Dokploy server.
+2. **Dokploy**: add `go.brand.com` as an additional domain on the same service,
+   routed to `unigo` port `3000` with HTTPS.
+3. **UniGo**: in the workspace open **Domains → Add domain**, create the shown
+   TXT record `_unigo.go.brand.com`, and verify. (For internal deployments you
+   can set `UNIGO_AUTO_VERIFY_DOMAINS=1`.)
 
-1. **DNS**: point `go.brand.com` (CNAME/A/ALIAS) at the same Dokploy server that
-   runs UniGo.
-2. **Dokploy + UniGo**: add `go.brand.com` as an additional domain on the same
-   Compose service mapped to `unigo` port `3000` (HTTPS), then add and verify
-   the domain in the workspace's **Domains** page. Because Traefik forwards the
-   original `Host` header, UniGo routes every request on `go.brand.com` to the
-   workspace that owns that domain.
-
-The dashboard itself stays on the main domain; custom domains only serve short
-links (and 404/expired redirect pages).
+Traefik forwards the `Host` header, so UniGo routes every custom domain to the
+workspace that owns it; the dashboard stays on the main domain.
 
 ## Data, volumes and backups
 
-- `unigo-data` → `/data` (SQLite database `unigo.db`; the volume is prefixed
-  with the Dokploy project name, e.g. `<project>_unigo-data`).
+- `unigo-data` → `/data` (libSQL database `unigo.db`; the volume is prefixed
+  with the Dokploy project name, e.g. `<project>_unigo-data`). If you enable
+  embedded-replica mode, the local replica file also lives here.
 - `valkey-data` → `/data` for Valkey (AOF click queue & cache).
 - Both volumes survive redeploys. Back up `unigo-data` regularly — see
-  [docs/deployment.md](../../docs/deployment.md#5-backups--restore) for commands.
-- The `unigo` container runs read-only (uid `10001`) with only `/data` and
-  `/tmp` writable.
+  [docs/deployment.md](../../docs/deployment.md#5-backups--restore).
+- `unigo` runs read-only as uid `10001`; only `/data` and `/tmp` are writable.
+- For multi-instance / HA deployments with shared libSQL (`sqld` or Turso),
+  see [deploy/ha](../../deploy/ha/README.md) and
+  [docs/architecture.md](../../docs/architecture.md).
 
 ## Updating
 
-Push to `main` (or a `v*.*.*` tag) rebuilds the multi-arch image on GHCR. In
-Dokploy press **Redeploy** (enable *Pull latest image* / **Update** in the
-service) to roll out the new version. Pin a release by changing the image tag
-in `docker-compose.yml` (`ghcr.io/channchetra/unigo:0.1.0`) if you prefer
-controlled upgrades.
+Push your changes to the branch configured in Dokploy and press **Redeploy**;
+Dokploy rebuilds from the repository and rolls the container. To pin a
+release, tag the image you built locally (`UNIGO_IMAGE=...`) rather than
+rebuilding from the branch.
 
 ## Troubleshooting
 
 | Symptom | Fix |
 | --- | --- |
-| `502 Bad Gateway` after deploy | Check `docker compose logs unigo`; make sure the domain is mapped to service `unigo` port `3000` and the container is healthy (`curl /health` inside the network). |
+| Build fails downloading `geo-ip-blocks` | The Docker build needs outbound HTTPS to `github.com`. Check server egress/proxy settings, or pass `GEOIP_REF` / pre-download and mirror the archive. |
+| `502 Bad Gateway` after deploy | Check the deploy logs; make sure the domain maps to service `unigo`, port `3000`, and the container is healthy. |
 | Login cookies not sticking / links use `http://` | Ensure the domain has HTTPS enabled and `UNIGO_BASE_URL=https://<domain>`. |
-| `pull access denied` for the image | Set registry credentials for `ghcr.io` in Dokploy, or change the compose service to build from this repository (replace `image:` with `build: { context: ../.., dockerfile: Dockerfile }` when using a Git source). |
-| Custom domain shows the UniGo landing page | The domain is not added/verified in the workspace yet, or another workspace owns it. Traefik still needs a domain entry for it pointing at `unigo:3000`. |
-| `cache.backend` shows `memory` in `/health` | Valkey is not reachable; check `docker compose logs valkey` and that `UNIGO_VALKEY_URL=valkey://valkey:6379` is set. UniGo keeps working with the in-process fallback. |
+| Custom domain shows the UniGo landing page | The domain is not added/verified in a workspace, or it isn't mapped to `unigo:3000` in Dokploy. |
+| `cache.backend` shows `memory` in `/health` | Valkey is not reachable; check `valkey` logs. UniGo keeps working with its in-process fallback. |
+| `databaseMode` isn't `local` as expected | An `UNIGO_DATABASE_URL` variable is still set in the environment panel. |
 
-For everything else — reverse-proxy examples, backups, upgrading, scaling and
-plain Docker — read the full [deployment guide](../../docs/deployment.md).
+For reverse proxy/TLS, backups, upgrades, scaling and security guidance, read
+the full [deployment guide](../../docs/deployment.md).

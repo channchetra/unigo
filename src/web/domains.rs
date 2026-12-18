@@ -142,7 +142,7 @@ pub async fn domain_create(
         c.execute(
             "INSERT INTO domains (id, workspace_id, slug, verified, verification_token, created_at, updated_at)
              VALUES (?1,?2,?3,?4,?5,?6,?6)",
-            rusqlite::params![id, cx.ws.id, domain_name, verified as i64, token, now],
+            crate::dbapi::params![id, cx.ws.id, domain_name, verified as i64, token, now],
         )
     })?;
     let msg = if verified {
@@ -178,7 +178,7 @@ pub async fn domain_verify(
         state.db.with(|c| {
             c.execute(
                 "UPDATE domains SET verified = 1, updated_at = ?1 WHERE id = ?2",
-                rusqlite::params![now_ms(), id],
+                crate::dbapi::params![now_ms(), id],
             )
         })?;
         return Ok(respond("success", &format!("{} is verified.", domain.slug)));
@@ -188,7 +188,7 @@ pub async fn domain_verify(
             state.db.with(|c| {
                 c.execute(
                     "UPDATE domains SET verified = 1, updated_at = ?1 WHERE id = ?2",
-                    rusqlite::params![now_ms(), id],
+                    crate::dbapi::params![now_ms(), id],
                 )
             })?;
             Ok(respond("success", &format!("{} is verified!", domain.slug)))
@@ -217,7 +217,7 @@ pub async fn domain_primary(
     state.db.with(|c| {
         c.execute(
             "UPDATE workspaces SET primary_domain = ?1, updated_at = ?2 WHERE id = ?3",
-            rusqlite::params![domain.slug, now_ms(), cx.ws.id],
+            crate::dbapi::params![domain.slug, now_ms(), cx.ws.id],
         )
     })?;
     let msg = format!("{} is now your primary domain for new links.", domain.slug);
@@ -238,7 +238,7 @@ pub async fn domain_set_default_primary(
     state.db.with(|c| {
         c.execute(
             "UPDATE workspaces SET primary_domain = ?1, updated_at = ?2 WHERE id = ?3",
-            rusqlite::params![state.config.default_domain, now_ms(), cx.ws.id],
+            crate::dbapi::params![state.config.default_domain, now_ms(), cx.ws.id],
         )
     })?;
     let msg = "Default domain is now primary for new links.";
@@ -316,7 +316,7 @@ pub async fn domain_update(
     state.db.with(|c| {
         c.execute(
             "UPDATE domains SET not_found_url = ?1, expired_url = ?2, updated_at = ?3 WHERE id = ?4",
-            rusqlite::params![not_found_url, expired_url, now_ms(), id],
+            crate::dbapi::params![not_found_url, expired_url, now_ms(), id],
         )
     })?;
     if headers.contains_key("hx-request") {
@@ -370,7 +370,7 @@ pub async fn domain_delete(
         state.db.with(|c| {
             c.execute(
                 "UPDATE workspaces SET primary_domain = ?1, updated_at = ?2 WHERE id = ?3",
-                rusqlite::params![state.config.default_domain, now_ms(), cx.ws.id],
+                crate::dbapi::params![state.config.default_domain, now_ms(), cx.ws.id],
             )
         })?;
     }

@@ -42,7 +42,7 @@ pub fn create_workspace(
             )?;
             let link_conflict: i64 = tx.query_row(
                 "SELECT COUNT(*) FROM links WHERE domain = ?1 AND key = ?2",
-                rusqlite::params![default_domain, cleaned.to_ascii_lowercase()],
+                crate::dbapi::params![default_domain, cleaned.to_ascii_lowercase()],
                 |r| r.get(0),
             )?;
             if !reserved && exists == 0 && link_conflict == 0 {
@@ -56,16 +56,16 @@ pub fn create_workspace(
         tx.execute(
             "INSERT INTO workspaces (id, name, slug, primary_domain, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
-            rusqlite::params![id, name, slug, default_domain, now],
+            crate::dbapi::params![id, name, slug, default_domain, now],
         )?;
         tx.execute(
             "INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?1, ?2, 'owner', ?3)",
-            rusqlite::params![id, user_id, now],
+            crate::dbapi::params![id, user_id, now],
         )?;
         // Set as the user's default workspace if they don't have one yet.
         tx.execute(
             "UPDATE users SET default_workspace_id = ?1 WHERE id = ?2 AND default_workspace_id IS NULL",
-            rusqlite::params![id, user_id],
+            crate::dbapi::params![id, user_id],
         )?;
         Ok(Workspace {
             id,

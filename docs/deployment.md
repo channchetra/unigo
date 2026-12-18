@@ -1,35 +1,45 @@
 # Production deployment guide
 
 UniGo ships as a single Rust binary inside a small Docker image. A production
-deployment is normally one UniGo container plus an optional (but recommended)
-Valkey container on a private Docker network, behind a TLS-terminating reverse
+deployment is normally one or more stateless UniGo containers, a libSQL
+database (embedded by default; remote for HA), an optional-but-recommended
+Valkey container on a private Docker network, and a TLS-terminating reverse
 proxy.
 
 ```
-Internet ──HTTPS──▶ reverse proxy (Traefik / Caddy / Nginx / Dokploy)
+Internet ──HTTPS──▶ reverse proxy / load balancer (Caddy, Nginx, Traefik, Dokploy)
                          │  forwards Host, X-Forwarded-For, X-Forwarded-Proto
-                         ├──▶ unigo:3000  ──▶ volume unigo-data (/data, SQLite)
+                         ├──▶ unigo:3000 ──▶ libSQL (/data/unigo.db local, or remote sqld/Turso)
                          └──▶ valkey:6379 (internal only, private network)
 ```
 
 - The dashboard and all custom short-link domains are served by the same
-  UniGo container. UniGo decides what to do from the `Host` header.
-- SQLite (WAL mode) lives in the `unigo-data` volume; back it up.
+  UniGo container(s). UniGo decides what to do from the `Host` header.
+- **All images are built locally** from the repository's `Dockerfile` (on your
+  machine or on the deployment server). There is no GitHub Actions workflow and
+  no required container registry. The build downloads the pinned
+  `ipverse/geo-ip-blocks` dataset and compiles the GeoIP index into the image.
+- Embedded libSQL lives in the `unigo-data` volume; back it up.
 - Valkey is optional: if it is missing or unreachable, UniGo falls back to an
-  in-process cache, rate limiter and direct SQLite inserts. In production it is
+  in-process cache, rate limiter and direct database inserts. In production it is
   recommended for shared rate limiting, link caching, click dedup and the click
   ingestion queue.
+
+For the full component and data-flow design, see
+[architecture.md](architecture.md).
 
 ---
 
 ## 1. Docker Compose (production)
 
-The repository contains two Compose files:
+The repository contains:
 
 | File | Purpose |
 | --- | --- |
-| `docker-compose.yml` | Local development / quick evaluation. Builds the image from source and starts `unigo` + `valkey`. |
-| `docker-compose.prod.yml` | Production stack. Pulls `ghcr.io/channchetra/unigo:latest` (or `UNIGO_IMAGE`), runs read-only with dropped capabilities, log rotation, health checks and a memory-capped Valkey. |
+| `docker-compose.yml` | Local development / evaluation. Builds the image from source and starts `unigo` + `valkey`. |
+| `docker-compose.prod.yml` | Single-node production stack. Builds the image locally from the `Dockerfile`, runs read-only with dropped capabilities, log rotation, health checks and a memory-capped private Valkey. |
+| `deploy/ha/docker-compose.yml` | High-availability reference stack: Caddy load balancer + 2× UniGo + shared `sqld` (libSQL) + Valkey. |
+| `deploy/dokploy/docker-compose.yml` | Dokploy stack built from this repository on the Dokploy server. |
 
 ### Steps
 
@@ -44,7 +54,7 @@ Edit `.env` for production:
 
 ```env
 PORT=3000
-UNIGO_BIND_IP=127.0.0.1          # only if your reverse proxy runs on the host; omit to publish on all interfaces
+# UNIGO_BIND_IP=127.0.0.1         # only if your reverse proxy runs on the host; omit to publish on all interfaces
 UNIGO_DEFAULT_DOMAIN=links.example.com
 UNIGO_BASE_URL=https://links.example.com
 UNIGO_APP_SECRET=<openssl rand -hex 32>
@@ -56,11 +66,11 @@ RUST_LOG=unigo=info
 > on the default domain; `UNIGO_BASE_URL` is the public `https://` URL of the
 > dashboard (used in invite links, redirects and the UI).
 
-Start the stack:
+Build and start the stack locally (first build downloads Rust crates and the
+pinned ipverse dataset; later builds are cached):
 
 ```bash
-docker compose -f docker-compose.prod.yml pull
-docker compose -f docker-compose.prod.yml up -d
+docker compose -f docker-compose.prod.yml up -d --build
 docker compose -f docker-compose.prod.yml ps
 curl -fsS https://links.example.com/health
 ```
@@ -73,30 +83,71 @@ Example `/health` response:
   "service": "unigo",
   "version": "0.1.0",
   "database": "ok",
+  "databaseEngine": "libsql",
+  "databaseMode": "local",
   "cache": { "backend": "valkey", "configured": true, "connected": true },
   "uptimeSeconds": 42
 }
 ```
 
-Prefer building the image yourself instead of pulling from GHCR:
+Useful local build helpers:
+
+```bash
+scripts/build-image.sh                 # docker build -t unigo:prod .
+GEOIP_REF=<ipverse-commit> scripts/build-image.sh   # refresh country IP blocks
+```
+
+To deploy a locally built multi-arch image to your own registry (optional):
+
+```bash
+docker login registry.example.com
+IMAGE=registry.example.com/team/unigo:0.1.0 scripts/publish-image.sh
+# then set UNIGO_IMAGE=registry.example.com/team/unigo:0.1.0 in .env
+```
+
+### Storage configuration (libSQL)
+
+By default UniGo runs **libSQL embedded**: a SQLite-compatible file at
+`/data/unigo.db` inside the `unigo-data` volume. No external database is
+needed.
+
+For a shared/HA database, set in `.env`:
+
+```env
+UNIGO_DATABASE_URL=http://sqld:8080        # or libsql://your-db.turso.io / https://…
+UNIGO_DATABASE_AUTH_TOKEN=                 # required for Turso / authenticated sqld
+```
+
+For a single instance that wants local read latency with a remote primary
+(embedded replica), also set:
+
+```env
+UNIGO_DATABASE_REPLICA_PATH=/data/replica.db
+UNIGO_DATABASE_SYNC_SECS=30
+```
+
+> Do not use embedded-replica mode behind a round-robin multi-instance load
+> balancer: replicas sync on an interval, so cross-instance read-your-writes is
+> not immediate (see [architecture.md § Storage modes](architecture.md#41-storage-modes)).
+> Use remote mode for multi-instance HA.
+
+### Start without Valkey (smallest footprint)
+
+Remove the `valkey` service and `UNIGO_VALKEY_URL` from the compose file, or run
+the binary/container directly:
 
 ```bash
 docker build -t unigo:prod .
-UNIGO_IMAGE=unigo:prod docker compose -f docker-compose.prod.yml up -d
-```
-
-Or start the stack without Valkey entirely (smallest footprint, in-process
-fallback everywhere):
-
-```bash
 docker run -d --name unigo --restart unless-stopped \
-  -p 3000:3000 \
-  -v unigo-data:/data \
+  -p 3000:3000 -v unigo-data:/data \
   -e UNIGO_DEFAULT_DOMAIN=links.example.com \
   -e UNIGO_BASE_URL=https://links.example.com \
   -e UNIGO_APP_SECRET="$(openssl rand -hex 32)" \
-  ghcr.io/channchetra/unigo:latest
+  unigo:prod
 ```
+
+Everything (including click ingestion) falls back to in-process/embedded
+implementations.
 
 ### Lock down registration
 
@@ -126,21 +177,24 @@ invited people can sign in or register through the invite flow.
 - Health checks on both services; Docker restarts unhealthy/exited containers
   (`restart: unless-stopped`).
 - JSON log rotation (10 MB × 3 files per service) prevents unbounded log growth.
-- SQLite data files are owned by uid `10001` inside `unigo-data`.
+- The ipverse GeoIP dataset is baked into the image at build time — no runtime
+  download and no MaxMind account/license.
 
 ---
 
 ## 2. Reverse proxy & TLS
 
 UniGo does not terminate TLS itself. Put Caddy, Nginx, Traefik or a platform
-proxy (Dokploy, Coolify) in front. Requirements:
+proxy (Dokploy, Coolify, cloud LB) in front. Requirements:
 
 - Forward `Host` unchanged (required to resolve custom short-link domains).
-- Send `X-Forwarded-Proto: https` and `X-Forwarded-For` (or `CF-Connecting-IP`).
-- Allow request bodies up to ~2 MB for CSV imports (`client_max_body_size`).
+- Send `X-Forwarded-Proto: https`.
+- Overwrite `X-Forwarded-For` with the real client IP (do not trust
+  client-supplied values). GeoIP country lookup uses that IP with the ipverse
+  blocks.
+- Allow request bodies up to ~12 MB for Excel import uploads.
 - Do not cache `/health` or dashboard responses; short-link redirects (`302`)
-  should not be cached by your proxy (UniGo already sends no-store on dashboard
-  pages and handles link caching itself).
+  should not be cached by your proxy (UniGo handles link caching itself).
 
 ### Caddy (automatic HTTPS, including custom short domains)
 
@@ -159,9 +213,9 @@ go.example.com, go.acme.test {
 }
 ```
 
-Caddy sets `X-Forwarded-Proto`, `X-Forwarded-For` and preserves `Host`
-automatically. For wildcard custom domains use Caddy's DNS challenge module; for
-on-demand TLS issue certificates per custom domain after verifying ownership.
+Caddy preserves `Host`, overwrites `X-Forwarded-For` with the peer address and
+sets `X-Forwarded-Proto` automatically. If Caddy itself sits behind another
+trusted proxy/load balancer, configure `trusted_proxies` explicitly.
 
 ### Nginx
 
@@ -173,7 +227,7 @@ server {
     ssl_certificate     /etc/letsencrypt/live/links.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/links.example.com/privkey.pem;
 
-    client_max_body_size 2m;
+    client_max_body_size 12m;
 
     location / {
         proxy_pass http://127.0.0.1:3000;
@@ -181,42 +235,46 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Real-IP $remote_addr;
     }
 }
 ```
 
-### Trusted proxy headers for geolocation & rate limits
+(Use `$proxy_add_x_forwarded_for` instead of `$remote_addr` only when Nginx is
+behind another trusted proxy.)
 
-- UniGo reads the client IP from `CF-Connecting-IP` or the first address in
-  `X-Forwarded-For`; make sure your proxy **overwrites** these headers rather
-  than appending client-supplied values.
-- Without a GeoIP database, country/region/city come from `CF-IPCountry`,
-  `X-Vercel-IP-Country`, `X-Country-Code` or `X-Geo-Country` headers (Cloudflare
-  sends `CF-IPCountry` automatically). For local geolocation, mount a MaxMind
-  GeoLite2/GeoIP2 City database and set `UNIGO_GEOIP_DB=/data/GeoLite2-City.mmdb`.
+### Geolocation details
+
+- Country is resolved from the client IP with the bundled **ipverse** country
+  blocks (see [architecture.md § GeoIP](architecture.md#66-geoip-pipeline-ipversego-ip-blocks)).
+  Only when the IP is not covered (private/loopback ranges, or a custom image
+  built without the dataset) does UniGo fall back to proxy country headers
+  (`CF-IPCountry`, `X-Vercel-IP-Country`, `X-Country-Code`, `X-Geo-Country`).
+- Region/city/continent are not part of ipverse blocks and come from those
+  proxy headers when present (for example `X-Vercel-IP-City`, `CF-IPCity`).
+- To refresh IP blocks after upstream updates, rebuild the image with a new
+  `GEOIP_REF` commit/tag (`GEOIP_REF=... docker compose -f docker-compose.prod.yml build`),
+  or mount a compiled `ipverse.bin` and set `UNIGO_GEOIP_FILE`.
 
 ---
 
 ## 3. Dokploy deployment
 
-Dokploy runs UniGo as a Compose service with its own Traefik proxy and
-automatic HTTPS certificates. Ready-made files live in
+Dokploy runs UniGo as a Compose service, building the image on the Dokploy
+server from your Git repository (no registry or CI required), behind Dokploy's
+Traefik proxy with automatic HTTPS. Ready-made files live in
 [`deploy/dokploy/`](../deploy/dokploy/):
 
-- `docker-compose.yml` — `unigo` image from GHCR + private `valkey` + volumes.
-- `template.toml` — generates the domain and a strong `UNIGO_APP_SECRET`, sets
-  `UNIGO_BASE_URL` / `UNIGO_DEFAULT_DOMAIN`, routes the domain to `unigo:3000`.
-- `meta.entry.json`, `unigo.svg` — catalog metadata if you submit the template
-  to `Dokploy/templates` as `blueprints/unigo/`.
-- `README.md` — focused Dokploy instructions and troubleshooting.
+- `docker-compose.yml` — `unigo` built from this repo (`context: ../..`) +
+  private Valkey + volumes.
+- `README.md` — focused Dokploy steps and troubleshooting.
 
-### Option A — Compose service from this repository (recommended)
+### Steps
 
-1. Create a new **Compose** service in Dokploy with **Git** provider pointing to
-   `https://github.com/channchetra/unigo` (branch `main`), compose path
-   `deploy/dokploy/docker-compose.yml`.
+1. In Dokploy create a new **Compose** service with the **Git** provider
+   pointing at `https://github.com/channchetra/unigo` (branch `main`), compose
+   path `deploy/dokploy/docker-compose.yml`.
 2. Add environment variables in Dokploy:
 
    ```env
@@ -226,60 +284,205 @@ automatic HTTPS certificates. Ready-made files live in
    UNIGO_DISABLE_SIGNUPS=0
    ```
 
+   Optional: `UNIGO_DATABASE_URL` / `UNIGO_DATABASE_AUTH_TOKEN` for a remote
+   libSQL/Turso database, `GEOIP_REF` to refresh IP blocks at build time,
+   `UNIGO_GOOGLE_SHEETS_BASE` for an egress proxy. See
+   [configuration.md](configuration.md).
 3. In **Domains**, add `links.example.com` → service `unigo`, port `3000`,
-   HTTPS enabled. Traefik obtains the certificate automatically.
-4. **Deploy**. Tail logs and verify `https://links.example.com/health`.
-5. Register the owner account, then switch `UNIGO_DISABLE_SIGNUPS=1` and
-   redeploy if the instance should be invite-only.
-
-### Option B — Dokploy template
-
-If you host a template catalog (or submit a PR to `Dokploy/templates`), place
-the files from `deploy/dokploy/` under `blueprints/unigo/`, merge
-`meta.entry.json` into `meta.json`, and deploy **UniGo** from the dashboard.
-Dokploy prompts for the domain, generates the secret, provisions persistent
-volumes and maps the domain. No manual `.env` is needed.
+   HTTPS enabled. Traefik obtains the certificate automatically and forwards
+   the original `Host`.
+4. **Deploy**. Dokploy clones the repository and builds the image on the server
+   (first build downloads crates + ipverse data; takes a few minutes). Tail the
+   build/deploy logs.
+5. Verify `https://links.example.com/health` and create the owner account. Set
+   `UNIGO_DISABLE_SIGNUPS=1` and redeploy if the instance should be invite-only.
 
 ### Custom short domains on Dokploy
 
 1. Point the custom domain's DNS at the same Dokploy server (CNAME/A/ALIAS).
 2. In Dokploy, add the domain to the same service, routed to `unigo` port
-   `3000` (HTTPS on). This makes Traefik forward that host to UniGo with the
-   original `Host` header.
+   `3000` (HTTPS on). Traefik forwards that host to UniGo with the original
+   `Host` header.
 3. In UniGo open **Workspace → Domains → Add domain**, create the shown TXT
    record `_unigo.<domain>` and click **Verify** (or set
    `UNIGO_AUTO_VERIFY_DOMAINS=1` for internal deployments).
 
+### Prebuilt image option
+
+If you prefer not to build on the Dokploy server, build and push from your own
+machine (after `docker login` to your registry):
+
+```bash
+IMAGE=registry.example.com/team/unigo:0.1.0 scripts/publish-image.sh
+```
+
+Then remove the `build:` block from the compose file (or use a raw Compose
+service with `image: registry.example.com/team/unigo:0.1.0`) and configure
+registry credentials in Dokploy if the image is private.
+
 ### Data & updates on Dokploy
 
-- Volumes: `unigo-data` (SQLite) and `valkey-data` (Valkey AOF), prefixed with
-  the project name, persistent across redeploys.
-- Updating: push to `main` or a `v*.*.*` tag → the
-  [docker-publish workflow](../.github/workflows/docker-publish.yml) publishes
-  `ghcr.io/channchetra/unigo:latest` (amd64 + arm64). In Dokploy press
-  **Redeploy**. Pin a specific version by editing the image tag in
-  `deploy/dokploy/docker-compose.yml` (e.g. `:0.1.0`).
-- If your Dokploy registry cannot pull from GHCR without credentials, configure
-  registry auth for `ghcr.io`, or change the `unigo` service to build from this
-  repository (`build: { context: ../.., dockerfile: Dockerfile }`) instead of
-  `image:`.
+- Volumes: `unigo-data` (libSQL; also replica file if enabled) and
+  `valkey-data` (Valkey AOF), prefixed with the project name, persistent across
+  redeploys.
+- Updating: push to your Git branch and press **Redeploy**; Dokploy rebuilds
+  and rolls the container. Take a database backup first.
+- For multi-instance HA on Dokploy, deploy the `deploy/ha` stack (or two
+  services sharing a remote libSQL/Turso endpoint and Valkey); see
+  [architecture.md § HA](architecture.md#7-high-availability-ha-architecture).
 
 ### Coolify / other Compose platforms
 
-Any platform that can run a Docker Compose stack works the same way: use
-`deploy/dokploy/docker-compose.yml` as a starting point, supply the three
+Any platform that can build/run a Docker Compose stack works the same way: use
+`docker-compose.prod.yml` (or `deploy/ha/docker-compose.yml`), supply the
 `UNIGO_*` variables, map your domain to the `unigo` service on port `3000`, and
 leave Valkey private.
 
 ---
 
-## 4. Non-Docker deployment (binary + systemd)
+## 4. High-availability (HA) deployment
+
+When you need more than one UniGo instance (zero-downtime deploys, instance
+failure tolerance, horizontal TLS/redirect capacity), run the reference stack
+in [`deploy/ha/`](../deploy/ha/):
+
+```
+                Caddy (TLS, round-robin, active health checks, retries)
+                    │                                  │
+              unigo-1 (stateless)              unigo-2 (stateless)
+                    └──────────────┬───────────────────┘
+                     ┌─────────────┼─────────────┐
+                     ▼             ▼             ▼
+              sqld / Turso    shared Valkey   same UNIGO_APP_SECRET
+              shared libSQL   cache/limits/
+                              click queue
+```
+
+```bash
+# from the repository root
+UNIGO_APP_SECRET="$(openssl rand -hex 32)" \
+UNIGO_BASE_URL="https://links.example.com" \
+UNIGO_DEFAULT_DOMAIN="links.example.com" \
+docker compose -f deploy/ha/docker-compose.yml up -d --build
+```
+
+Key points:
+
+- Every UniGo instance uses the same remote `UNIGO_DATABASE_URL` and
+  `UNIGO_VALKEY_URL`, and the same `UNIGO_APP_SECRET`. Instances are stateless.
+- Caddy (or your L7 LB) must forward `Host` and sanitize `X-Forwarded-For`. The
+  reference Caddyfile uses `lb_try_duration 5s` + active `/health` checks so
+  stopping one instance mid-traffic causes **0 failed requests**.
+- **Database tier:** the reference stack includes a single `sqld` primary
+  container with a persistent volume. For DB-level HA, use **Turso Cloud**
+  (`UNIGO_DATABASE_URL=libsql://…` + token) or a replicated sqld
+  primary/replica topology with failover; UniGo only needs an HTTP endpoint
+  URL.
+- **Do not** use embedded-replica mode behind a round-robin LB across multiple
+  instances — use remote mode (see [architecture.md § 4.1](architecture.md#41-storage-modes)).
+- Custom domains simply point DNS at the same LB; TLS is handled at the LB
+  (wildcard cert or per-domain).
+- Full topology, failover matrix and capacity notes:
+  [architecture.md § 7](architecture.md#7-high-availability-ha-architecture)
+  and [deploy/ha/README.md](../deploy/ha/README.md).
+
+---
+
+## 5. Backups & restore
+
+### Single-node embedded libSQL (default)
+
+Everything that matters is in the **`unigo-data`** volume (`/data/unigo.db`,
+plus `-wal`/`-shm` while running). The libSQL file is SQLite-compatible, so
+`sqlite3` tools work for online backups. Treat Valkey data as disposable: it
+holds the link cache and a short click queue (AOF-persisted so a restart does
+not lose queued clicks, but the database is the source of truth).
+
+Online (no downtime) with `sqlite3` installed on the host:
+
+```bash
+# Find the volume's host path (Linux / Docker Desktop: docker inspect)
+VOL=$(docker volume inspect unigo_unigo-data -f '{{ .Mountpoint }}')
+sqlite3 "$VOL/unigo.db" ".backup '/var/backups/unigo-$(date +%F).db'"
+```
+
+Simple offline copy (works everywhere, brief downtime):
+
+```bash
+docker compose -f docker-compose.prod.yml stop unigo
+docker run --rm -v unigo_unigo-data:/data -v "$PWD/backups":/backup alpine \
+  sh -c 'cp /data/unigo.db /backup/unigo-$(date +%F).db'
+docker compose -f docker-compose.prod.yml start unigo
+```
+
+### HA / remote libSQL
+
+- **Turso Cloud**: use `turso db dump <db> > backup.sql` (or Turso's
+  point-in-time restore / replica features).
+- **Self-hosted `sqld`**: back up the `sqld` data volume (`/data` in
+  `deploy/ha`; stop `sqld` for a consistent file copy, or use `sqld` backup
+  tooling). Click/redirect availability pauses while `sqld` is stopped.
+- UniGo's embedded replica file (`UNIGO_DATABASE_REPLICA_PATH`) is only a local
+  cache of the primary — back up the primary, not the replica.
+
+### Restore
+
+```bash
+docker compose -f docker-compose.prod.yml stop unigo
+docker run --rm -v unigo_unigo-data:/data -v "$PWD/backups":/backup alpine \
+  sh -c 'rm -f /data/unigo.db-wal /data/unigo.db-shm && cp /backup/unigo-2026-12-18.db /data/unigo.db && chown -R 10001:10001 /data'
+docker compose -f docker-compose.prod.yml start unigo
+```
+
+The `chown 10001:10001` is required because UniGo runs as uid `10001` and must
+be able to write to the database. For remote/Turso restores use the database
+provider's restore mechanism (or import a SQL dump).
+
+### Exporting data without backups (no vendor lock-in)
+
+- Links: **Links → Export CSV** (or `GET /api/v1/links`).
+- Analytics timeseries & events: CSV export buttons on **Analytics** and
+  **Events**.
+- Full fidelity move: back up and restore the database as above and keep the
+  same `UNIGO_APP_SECRET` (or leave it unset so the secret stored in the
+  database is reused).
+
+---
+
+## 6. Upgrades & rollbacks
+
+1. Take a database backup.
+2. Rebuild and recreate (local build):
+
+   ```bash
+   git pull
+   docker compose -f docker-compose.prod.yml up -d --build
+   ```
+
+   On Dokploy: push changes and press **Redeploy**. For a HA stack, roll
+   instances one at a time (the LB routes around unhealthy/stopped instances).
+3. Schema changes are additive and applied automatically on startup (including
+   lightweight `PRAGMA table_info` → `ALTER TABLE` migrations for older
+   databases).
+4. Check `/health` (expect `"databaseEngine":"libsql"`, `"databaseMode"` matching
+   your config) and logs.
+5. **Rollback**: check out the previous release and rebuild (`git checkout
+   <tag>` → `up -d --build`), or redeploy your previously built local image
+   tag. Restore the database backup only if a release notes an incompatible
+   schema change.
+
+---
+
+## 7. Non-Docker deployment (binary + systemd)
 
 ```bash
 cargo build --release --locked
+# Optional local GeoIP index (otherwise country falls back to proxy headers):
+sh scripts/fetch-geoip.sh ./target/release/unigo /var/lib/unigo/geoip/ipverse.bin
+
 sudo install -m 0755 target/release/unigo /usr/local/bin/unigo
 sudo useradd --system --home-dir /var/lib/unigo --shell /usr/sbin/nologin unigo
-sudo install -d -o unigo -g unigo /var/lib/unigo
+sudo install -d -o unigo -g unigo /var/lib/unigo /var/lib/unigo/geoip
 ```
 
 `/etc/systemd/system/unigo.service`:
@@ -294,6 +497,7 @@ Wants=network-online.target
 User=unigo
 Group=unigo
 Environment=UNIGO_DATA_DIR=/var/lib/unigo
+Environment=UNIGO_GEOIP_FILE=/var/lib/unigo/geoip/ipverse.bin
 Environment=UNIGO_DEFAULT_DOMAIN=links.example.com
 Environment=UNIGO_BASE_URL=https://links.example.com
 Environment=UNIGO_APP_SECRET=replace-with-a-long-random-secret
@@ -313,98 +517,10 @@ sudo systemctl enable --now unigo
 ```
 
 Put Nginx/Caddy in front as shown above. Without Valkey, remove the
-`UNIGO_VALKEY_URL` line.
-
----
-
-## 5. Backups & restore
-
-Everything that matters is in the **`unigo-data`** volume (`/data/unigo.db`,
-plus `-wal`/`-shm` while running). Treat Valkey data as disposable: it holds
-the link cache and a short click queue (AOF-persisted so a restart does not lose
-queued clicks, but SQLite is the source of truth).
-
-### Backup
-
-Online (no downtime) with `sqlite3` installed on the host:
-
-```bash
-# Find the volume's host path (Linux / Docker Desktop: docker inspect)
-VOL=$(docker volume inspect unigo_unigo-data -f '{{ .Mountpoint }}')
-sqlite3 "$VOL/unigo.db" ".backup '/var/backups/unigo-$(date +%F).db'"
-```
-
-Simple offline copy (works everywhere, brief downtime):
-
-```bash
-docker compose -f docker-compose.prod.yml stop unigo
-docker run --rm -v unigo_unigo-data:/data -v "$PWD/backups":/backup alpine \
-  sh -c 'cp /data/unigo.db /backup/unigo-$(date +%F).db'
-docker compose -f docker-compose.prod.yml start unigo
-```
-
-> On Docker Desktop, volumes can be copied through `docker run` the same way.
-> The Compose project name is `unigo` for `docker-compose.prod.yml` (Dokploy
-> prefixes volumes with the project name — adjust the volume name).
-
-### Restore
-
-```bash
-docker compose -f docker-compose.prod.yml stop unigo
-docker run --rm -v unigo_unigo-data:/data -v "$PWD/backups":/backup alpine \
-  sh -c 'rm -f /data/unigo.db-wal /data/unigo.db-shm && cp /backup/unigo-2026-12-18.db /data/unigo.db && chown -R 10001:10001 /data'
-docker compose -f docker-compose.prod.yml start unigo
-```
-
-The `chown 10001:10001` is required because UniGo runs as uid `10001` and must
-be able to write to the database.
-
-### Exporting data for migration (no vendor lock-in)
-
-- Links: **Links → Export CSV** (or `GET /api/v1/links`).
-- Analytics timeseries & events: CSV export buttons on **Analytics** and
-  **Events**.
-- Full fidelity move: back up and restore `unigo.db` as above and keep the same
-  `UNIGO_APP_SECRET` (or leave it unset so the secret stored in the database is
-  reused).
-
----
-
-## 6. Upgrades & rollbacks
-
-1. Pull the new image and recreate the app container:
-
-   ```bash
-   docker compose -f docker-compose.prod.yml pull unigo
-   docker compose -f docker-compose.prod.yml up -d
-   ```
-
-   On Dokploy, press **Redeploy** (pull latest image).
-2. Schema changes are additive and applied automatically on startup (including
-   lightweight `ALTER TABLE` migrations for existing databases).
-3. Check `https://links.example.com/health` and the logs.
-4. **Rollback**: pin the previous release tag in `UNIGO_IMAGE` (e.g.
-   `ghcr.io/channchetra/unigo:0.1.0`) and recreate. Restore the database backup
-   only if a release explicitly notes an incompatible schema change.
-
-Always take a database backup before upgrading.
-
----
-
-## 7. Scaling & availability notes
-
-- **One writer**: SQLite is embedded in the UniGo container. Run **one UniGo
-  instance** per `unigo-data` volume. Do not point two UniGo containers at the
-  same database file over a network share.
-- SQLite WAL handles a single host's read/write concurrency well; vertical
-  scaling (CPU/RAM) is the simplest path. Link reads are cached in Valkey.
-- Valkey rate limits and dedup are only *shared* if instances share Valkey, but
-  since SQLite is local, the supported topology is a single UniGo replica.
-- For high availability, place a warm standby behind your proxy and restore the
-  latest backup on failover (RPO = backup interval).
-- `docker-compose.prod.yml` caps Valkey at 256 MB with `noeviction` so queued
-  clicks are never evicted under memory pressure. Raise `--maxmemory` if you
-  cache very large link catalogs.
+`UNIGO_VALKEY_URL` line. To use a remote libSQL/Turso database instead of the
+local file, set `UNIGO_DATABASE_URL` (and `UNIGO_DATABASE_AUTH_TOKEN`); the
+process user still needs a writable data directory for temp/optional replica
+files.
 
 ---
 
@@ -412,18 +528,23 @@ Always take a database backup before upgrading.
 
 - [ ] `UNIGO_BASE_URL` uses `https://` and matches the dashboard host.
 - [ ] `UNIGO_DEFAULT_DOMAIN` set to the short-link host.
-- [ ] `UNIGO_APP_SECRET` set to a long random value (or database volume is
-      preserved so the generated secret persists).
-- [ ] TLS terminates at a proxy that forwards `Host`, `X-Forwarded-Proto` and
-      client IP headers.
-- [ ] `unigo-data` volume is backed up (and restore was tested).
+- [ ] `UNIGO_APP_SECRET` set to a long random value (and identical on every
+      instance in an HA deployment).
+- [ ] Storage mode chosen: embedded local libSQL (default), remote libSQL/Turso
+      for HA, or embedded replica for single-instance local reads.
+- [ ] TLS terminates at a proxy/LB that forwards `Host`, `X-Forwarded-Proto` and
+      overwrites client IP headers.
+- [ ] Database is backed up (and a restore was tested).
 - [ ] After creating your admin account set `UNIGO_DISABLE_SIGNUPS=1` if the
       instance should not accept public registrations.
 - [ ] Custom short domains are added in DNS, mapped at the proxy to UniGo, and
       verified in **Domains**.
-- [ ] `/health` monitored externally (expect HTTP 200 and `"status":"ok"`).
-- [ ] Valkey is not published on a public interface.
+- [ ] `/health` monitored externally (expect HTTP 200, `"status":"ok"`,
+      `"databaseEngine":"libsql"`, expected `"databaseMode"`).
+- [ ] Valkey (and sqld, if used) are not published on public interfaces.
 - [ ] Firewall allows only 80/443 (and SSH) on the host.
+- [ ] GeoIP index is present (`ipverse GeoIP blocks` in logs); rebuild with a
+      newer `GEOIP_REF` periodically to refresh country IP blocks.
 - [ ] Database backup schedule + log rotation configured.
 
 ---
@@ -432,17 +553,23 @@ Always take a database backup before upgrading.
 
 | Symptom | Likely cause / fix |
 | --- | --- |
-| Container exits on start with `Read-only file system` | A bind mount/volumes override removed `/data` writability. Keep `unigo-data:/data` (and `/tmp` tmpfs) and ensure the volume is writable by uid `10001`. |
+| Container exits on start with `Read-only file system` | A bind mount/volume removed `/data` writability. Keep `unigo-data:/data` (and `/tmp` tmpfs) and ensure the volume is writable by uid `10001`. |
 | `502` from proxy | App not running or wrong port. `docker compose ps`, `docker compose logs unigo`, `curl http://127.0.0.1:3000/health`. |
 | Links are generated with `http://` or wrong host | Set `UNIGO_BASE_URL` and `UNIGO_DEFAULT_DOMAIN`; ensure the proxy sends `X-Forwarded-Proto: https` and preserves `Host`. |
 | Login succeeds but cookies are not kept | Cookie `Secure` flag requires HTTPS detection (`X-Forwarded-Proto`). |
+| Login/registration succeeds on one request then 401/404 on the next | In an HA setup with embedded replicas behind a round-robin LB → switch to remote mode (`UNIGO_DATABASE_URL` without `UNIGO_DATABASE_REPLICA_PATH`). |
+| `/health` shows `databaseMode: local` when using remote | `UNIGO_DATABASE_URL` not set in the environment; note values must start with `http://`, `https://` or `libsql://`. |
+| `/health` shows `database: error` / 503 | Database file not writable, or remote libSQL/sqld unreachable or auth token invalid. Check logs; `Docker logs sqld` for HA. |
+| `cache.backend: memory` in `/health` | Valkey unreachable. Check `docker compose logs valkey`; app still works via in-process fallback. |
+| Logs say `No ipverse GeoIP dataset found` | Custom binary/non-Docker run without data. Run `scripts/fetch-geoip.sh` or set `UNIGO_GEOIP_FILE`; proxy country headers still work as fallback. |
+| GeoIP country seems wrong or stale | Rebuild the image / index with a newer `GEOIP_REF` commit from ipverse/geo-ip-blocks. If behind a proxy, confirm it overwrites `X-Forwarded-For`. |
 | Custom domain shows landing page / 404 | DNS not pointing at the server, proxy not configured for the host, or domain not added/verified in the workspace. Check `curl -H 'Host: go.example.com' http://127.0.0.1:3000/your-key`. |
-| `/health` shows `cache.backend: memory` | Valkey unreachable. Check `docker compose logs valkey`; app still works via in-process fallback. |
-| `database is locked` under heavy load | Another process (backup script, second container) is holding the SQLite file. Don't share the DB file across containers; use online `.backup`. |
+| Google Sheets import says "returned a web page instead of CSV" | In Google Sheets choose **Share → Anyone with the link → Viewer**, or **File → Share → Publish to web**; make sure the link is a `docs.google.com/spreadsheets/…` URL. |
+| Excel import says "Could not read the spreadsheet" / expands too large | Upload a valid `.xlsx`/`.xls`/`.xlsb`/`.ods` under 8 MB that expands to ≤ 64 MB with ≤ 5000 rows; export again from your spreadsheet app or split the file. |
+| CSV import fails with 413 | Raise proxy body limit (`client_max_body_size 12m` or higher) for the import route. |
+| `database is locked` under heavy load | Another process (backup script, second instance on the same local file) is holding the database file. Do not share a local libSQL file between containers; use remote mode (`sqld`/Turso) for multiple instances. |
 | Login rate-limited behind a proxy | Proxy is not forwarding the real client IP; configure `X-Forwarded-For` / `CF-Connecting-IP`. |
-| CSV import fails with 413 | Raise proxy body limit (`client_max_body_size 2m` or higher). |
 | Forgot admin password | `docker compose -f docker-compose.prod.yml exec unigo unigo reset-password you@example.com "new-strong-password"` (signs out all sessions for that user). |
 
 See [configuration.md](configuration.md) for every environment variable and
-[workspaces-groups-domains.md](workspaces-groups-domains.md) for the access
-model.
+[architecture.md](architecture.md) for internals and HA design.

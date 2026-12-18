@@ -100,7 +100,7 @@ pub fn create_session(db: &Db, user_id: &str, user_agent: &str) -> Option<(Strin
             c.execute(
                 "INSERT INTO sessions (token_hash, user_id, expires_at, created_at, user_agent)
                  VALUES (?1, ?2, ?3, ?4, ?5)",
-                rusqlite::params![token_hash, user_id, expires, now, ua_short],
+                crate::dbapi::params![token_hash, user_id, expires, now, ua_short],
             )
         })
         .is_ok();
@@ -122,7 +122,7 @@ pub fn user_from_session(db: &Db, token: &str) -> Option<User> {
             "SELECT u.id, u.name, u.email, u.avatar_url, u.default_workspace_id, u.created_at
              FROM sessions s JOIN users u ON u.id = s.user_id
              WHERE s.token_hash = ?1 AND s.expires_at > ?2",
-            rusqlite::params![token_hash, now],
+            crate::dbapi::params![token_hash, now],
             User::from_row,
         )
     })

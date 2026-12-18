@@ -38,6 +38,11 @@
         <input class="input mono" id="ws-logo" name="logo_url" value="{{ ws_form.logo_url if ws_form is defined else (ws.logo_url or '') }}" placeholder="https://example.com/logo.png" {% if not is_manager %}disabled{% endif %}>
         <p class="hint">Square PNG or SVG works best. When empty, we use your workspace initials.</p>
       </div>
+      <div class="field">
+        <label class="label" for="ws-key-rule">Random link key rule <span class="optional">· optional</span></label>
+        <input class="input mono" id="ws-key-rule" name="key_rule" value="{{ ws_form.key_rule if ws_form is defined else key_rule }}" placeholder="e.g. 4-12 or xxxx-yyyy-zzzz-aaaa" maxlength="120" autocomplete="off" spellcheck="false" {% if not is_manager %}disabled{% endif %}>
+        <p class="hint">Controls keys generated automatically (randomize button, link builder, API and imports without a key). Use a length range like <code class="font-mono">4-12</code>, a fixed length like <code class="font-mono">8</code>, or a pattern like <code class="font-mono">xxxx-yyyy-zzzz-aaaa</code> or <code class="font-mono">xxxx-####</code>. In patterns every letter is a random lowercase letter/number, <code class="font-mono">#</code> is a random digit, and digits, <code class="font-mono">-</code> and <code class="font-mono">_</code> are literal. Leave empty for 7-character keys.</p>
+      </div>
       {% if is_manager %}
       <div class="form-actions">
         <button type="submit" class="btn btn-primary">{{ icons.icon("save") }} Save changes</button>
@@ -51,7 +56,14 @@
     <p class="desc">Useful details about where and how this UniGo instance runs.</p>
     <div class="usage-list mt-5">
       <div class="usage-row-top" style="margin-bottom:0"><span class="name">{{ icons.icon("globe") }} Workspace URL</span><span class="val font-mono">{{ app_url }}/{{ ws.slug }}</span></div>
-      <div class="usage-row-top" style="margin-bottom:0"><span class="name">{{ icons.icon("database") }} Storage</span><span class="val">SQLite (embedded, WAL mode)</span></div>
+      <div class="usage-row-top" style="margin-bottom:0"><span class="name">{{ icons.icon("database") }} Storage</span><span class="val">libSQL · {{ db_mode or "local" }} mode{% if db_mode == "local" %} (embedded){% elif db_mode == "remote" %} (shared server){% elif db_mode == "replica" %} (embedded replica){% endif %}</span></div>
+      <div class="usage-row-top" style="margin-bottom:0">
+        <span class="name">{{ icons.icon("flag") }} GeoIP</span>
+        <span class="val">
+          {% if geoip_loaded %}<span class="badge badge-green">{{ icons.icon("check") }} ipverse blocks loaded</span>
+          {% else %}<span class="badge badge-amber">{{ icons.icon("alert") }} No dataset — proxy headers fallback</span>{% endif %}
+        </span>
+      </div>
       <div class="usage-row-top" style="margin-bottom:0">
         <span class="name">{{ icons.icon("layers") }} Valkey / cache</span>
         <span class="val">

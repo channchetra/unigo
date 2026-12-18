@@ -183,14 +183,14 @@ fn resolve_range(state: &SharedState, ws_id: &str, f: &AnalyticsFilter) -> TimeR
 }
 
 /// Build the SQL WHERE clause and params for click filters on alias `c`.
-fn click_where(f: &AnalyticsFilter, ws_id: &str, start: i64, end: i64) -> (String, Vec<rusqlite::types::Value>) {
+fn click_where(f: &AnalyticsFilter, ws_id: &str, start: i64, end: i64) -> (String, Vec<crate::dbapi::types::Value>) {
     let mut sql = String::from("c.workspace_id = ? AND c.timestamp >= ? AND c.timestamp < ?");
-    let mut params: Vec<rusqlite::types::Value> = vec![
+    let mut params: Vec<crate::dbapi::types::Value> = vec![
         ws_id.to_string().into(),
         start.into(),
         end.into(),
     ];
-    let eq = |col: &str, val: &str, sql: &mut String, params: &mut Vec<rusqlite::types::Value>| {
+    let eq = |col: &str, val: &str, sql: &mut String, params: &mut Vec<crate::dbapi::types::Value>| {
         if !val.is_empty() {
             sql.push_str(&format!(" AND {col} = ?"));
             params.push(val.to_string().into());
@@ -225,7 +225,7 @@ fn count_clicks(state: &SharedState, ws_id: &str, f: &AnalyticsFilter, start: i6
         .with(|c| {
             c.query_row(
                 &format!("SELECT COUNT(*) FROM clicks c WHERE {sql}"),
-                rusqlite::params_from_iter(params.iter()),
+                crate::dbapi::params_from_iter(params.iter()),
                 |r| r.get(0),
             )
         })
@@ -285,7 +285,7 @@ fn timeseries(
                 let mut stmt = c.prepare(&format!(
                     "SELECT (c.timestamp / {div}) * {div} AS b, COUNT(*) FROM clicks c WHERE {where_sql} GROUP BY b"
                 ))?;
-                let rows = stmt.query_map(rusqlite::params_from_iter(params.iter()), |r| {
+                let rows = stmt.query_map(crate::dbapi::params_from_iter(params.iter()), |r| {
                     Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
                 })?;
                 for row in rows.flatten() {
@@ -299,7 +299,7 @@ fn timeseries(
                 let mut stmt = c.prepare(&format!(
                     "SELECT strftime('%Y-%m', c.timestamp / 1000, 'unixepoch') AS b, COUNT(*) FROM clicks c WHERE {where_sql} GROUP BY b"
                 ))?;
-                let rows = stmt.query_map(rusqlite::params_from_iter(params.iter()), |r| {
+                let rows = stmt.query_map(crate::dbapi::params_from_iter(params.iter()), |r| {
                     Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
                 })?;
                 for (key, cnt) in rows.flatten() {
@@ -358,7 +358,7 @@ fn breakdown(
             let mut stmt = c.prepare(&format!(
                 "SELECT COALESCE({col_expr}, 'Unknown') AS k, COUNT(*) AS cnt FROM clicks c WHERE {where_sql} GROUP BY k ORDER BY cnt DESC LIMIT 50"
             ))?;
-            let mapped = stmt.query_map(rusqlite::params_from_iter(params.iter()), |r| {
+            let mapped = stmt.query_map(crate::dbapi::params_from_iter(params.iter()), |r| {
                 Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
             })?;
             mapped.collect()
@@ -404,7 +404,7 @@ fn top_links_breakdown(
                  FROM clicks c LEFT JOIN links l ON l.id = c.link_id
                  WHERE {where_sql} GROUP BY c.link_id ORDER BY cnt DESC LIMIT 50"
             ))?;
-            let mapped = stmt.query_map(rusqlite::params_from_iter(params.iter()), |r| {
+            let mapped = stmt.query_map(crate::dbapi::params_from_iter(params.iter()), |r| {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
             })?;
             mapped.collect()
@@ -461,7 +461,7 @@ pub fn compute_analytics(state: &SharedState, ws: &crate::models::Workspace, f: 
                             COALESCE(SUM(CASE WHEN c.qr = 1 THEN 1 ELSE 0 END), 0)
                      FROM clicks c WHERE {where_sql}"
                 ),
-                rusqlite::params_from_iter(params.iter()),
+                crate::dbapi::params_from_iter(params.iter()),
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
         })
@@ -469,7 +469,7 @@ pub fn compute_analytics(state: &SharedState, ws: &crate::models::Workspace, f: 
 
     // Leads & sales in range.
     let mut conv_sql = String::from("workspace_id = ? AND created_at >= ? AND created_at < ?");
-    let mut conv_params: Vec<rusqlite::types::Value> = vec![ws.id.clone().into(), range.start.into(), range.end.into()];
+    let mut conv_params: Vec<crate::dbapi::types::Value> = vec![ws.id.clone().into(), range.start.into(), range.end.into()];
     if !f.link_id.is_empty() {
         conv_sql.push_str(" AND link_id = ?");
         conv_params.push(f.link_id.clone().into());
@@ -493,7 +493,7 @@ pub fn compute_analytics(state: &SharedState, ws: &crate::models::Workspace, f: 
                             COALESCE(SUM(CASE WHEN event = 'sale' THEN amount ELSE 0 END), 0)
                      FROM conversions WHERE {conv_sql}"
                 ),
-                rusqlite::params_from_iter(conv_params.iter()),
+                crate::dbapi::params_from_iter(conv_params.iter()),
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
         })
@@ -695,7 +695,7 @@ pub fn query_events(
         .with(|c| {
             c.query_row(
                 &format!("SELECT COUNT(*) FROM clicks c WHERE {where_sql}"),
-                rusqlite::params_from_iter(params.iter()),
+                crate::dbapi::params_from_iter(params.iter()),
                 |r| r.get(0),
             )
         })
@@ -719,7 +719,7 @@ pub fn query_events(
             let mut all = params.clone();
             all.push(EVENTS_PER_PAGE.into());
             all.push(offset.into());
-            let mapped = stmt.query_map(rusqlite::params_from_iter(all.iter()), |r| {
+            let mapped = stmt.query_map(crate::dbapi::params_from_iter(all.iter()), |r| {
                 Ok(ClickRow {
                     id: r.get(0)?,
                     click_id: r.get(1)?,
@@ -808,7 +808,7 @@ pub async fn events_export(
                         COALESCE(c.referer, ''), COALESCE(c.referer_url, ''), COALESCE(c.ua, '')
                  FROM clicks c WHERE {where_sql} ORDER BY c.timestamp DESC LIMIT 100000"
             ))?;
-            let mapped = stmt.query_map(rusqlite::params_from_iter(params.iter()), |r| {
+            let mapped = stmt.query_map(crate::dbapi::params_from_iter(params.iter()), |r| {
                 let ts: i64 = r.get(0)?;
                 Ok(vec![
                     dt_utc(ts).to_rfc3339(),

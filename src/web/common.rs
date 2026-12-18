@@ -57,8 +57,8 @@ impl AppError {
     }
 }
 
-impl From<rusqlite::Error> for AppError {
-    fn from(e: rusqlite::Error) -> Self {
+impl From<crate::dbapi::Error> for AppError {
+    fn from(e: crate::dbapi::Error) -> Self {
         AppError::internal(format!("database error: {e}"))
     }
 }
@@ -111,6 +111,9 @@ pub struct FormData {
 }
 
 impl FormData {
+    pub fn from_pairs(pairs: Vec<(String, String)>) -> Self {
+        FormData { pairs }
+    }
     pub fn get(&self, key: &str) -> Option<&str> {
         self.pairs
             .iter()
@@ -314,14 +317,14 @@ pub fn find_workspace_for_user(
     db: &Db,
     user_id: &str,
     slug: &str,
-) -> rusqlite::Result<Option<(Workspace, Role)>> {
-    use rusqlite::OptionalExtension;
+) -> crate::dbapi::Result<Option<(Workspace, Role)>> {
+    use crate::dbapi::OptionalExtension;
     db.with(|c| {
         c.query_row(
             "SELECT w.id, w.name, w.slug, w.logo_url, w.primary_domain, w.created_at, w.updated_at, m.role
              FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id
              WHERE w.slug = ?1 COLLATE NOCASE AND m.user_id = ?2",
-            rusqlite::params![slug, user_id],
+            crate::dbapi::params![slug, user_id],
             |row| {
                 let ws = Workspace::from_row(row)?;
                 let role = crate::models::parse_role(&row.get::<_, String>("role")?);

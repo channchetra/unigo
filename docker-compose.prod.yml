@@ -1,13 +1,19 @@
-# UniGo — production Docker Compose (app + Valkey)
+# UniGo — production Docker Compose (app + Valkey), built locally from source.
 #
-# Usage:
-#   cp .env.example .env        # then edit the values below
-#   docker compose -f docker-compose.prod.yml pull
-#   docker compose -f docker-compose.prod.yml up -d
+# Usage (from a checkout of this repository, no CI/registry required):
+#   cp .env.example .env        # set UNIGO_DEFAULT_DOMAIN, UNIGO_BASE_URL, UNIGO_APP_SECRET
+#   docker compose -f docker-compose.prod.yml up -d --build
 #
-# Prefer building from source instead of pulling the published image:
-#   UNIGO_IMAGE=unigo:prod docker build -t unigo:prod .
-#   UNIGO_IMAGE=unigo:prod docker compose -f docker-compose.prod.yml up -d
+# The image is built on this machine (tagged ${UNIGO_IMAGE:-unigo:prod}); the
+# build downloads the pinned ipverse/geo-ip-blocks dataset and bakes the
+# compiled GeoIP index into the image (override GEOIP_REF to refresh it).
+# To deploy a prebuilt image instead, set UNIGO_IMAGE to your registry tag and
+# remove/ignore the build section (or run scripts/publish-image.sh locally).
+#
+# Storage: by default SQLite-compatible libSQL runs embedded in the container
+# (`/data/unigo.db`). For HA / shared storage, set UNIGO_DATABASE_URL to a
+# remote sqld or Turso endpoint (and optionally UNIGO_DATABASE_REPLICA_PATH for
+# an embedded read replica); see docs/deployment.md and deploy/ha/.
 #
 # The app listens on ${UNIGO_BIND_IP:-0.0.0.0}:${PORT:-3000}. Put a TLS-terminating
 # reverse proxy (Caddy, Nginx, Traefik, Dokploy) in front of it in production,
@@ -17,7 +23,12 @@ name: unigo
 
 services:
   unigo:
-    image: ${UNIGO_IMAGE:-ghcr.io/channchetra/unigo:latest}
+    image: ${UNIGO_IMAGE:-unigo:prod}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        GEOIP_REF: ${GEOIP_REF:-6858afa518899d27d086aae7a8ef6f2a6de0adad}
     restart: unless-stopped
     init: true
     depends_on:
@@ -31,12 +42,18 @@ services:
       UNIGO_BASE_URL: ${UNIGO_BASE_URL:-}
       UNIGO_APP_SECRET: ${UNIGO_APP_SECRET:-}
       UNIGO_VALKEY_URL: valkey://valkey:6379
-      UNIGO_GEOIP_DB: ${UNIGO_GEOIP_DB:-}
+      # libSQL: empty = local /data/unigo.db; remote/replica for HA.
+      UNIGO_DATABASE_URL: ${UNIGO_DATABASE_URL:-}
+      UNIGO_DATABASE_AUTH_TOKEN: ${UNIGO_DATABASE_AUTH_TOKEN:-}
+      UNIGO_DATABASE_REPLICA_PATH: ${UNIGO_DATABASE_REPLICA_PATH:-}
+      UNIGO_DATABASE_SYNC_SECS: ${UNIGO_DATABASE_SYNC_SECS:-30}
+      UNIGO_GEOIP_FILE: ${UNIGO_GEOIP_FILE:-/usr/share/unigo/geoip/ipverse.bin}
+      UNIGO_GOOGLE_SHEETS_BASE: ${UNIGO_GOOGLE_SHEETS_BASE:-}
       UNIGO_AUTO_VERIFY_DOMAINS: ${UNIGO_AUTO_VERIFY_DOMAINS:-0}
       UNIGO_DISABLE_SIGNUPS: ${UNIGO_DISABLE_SIGNUPS:-0}
       UNIGO_CLICK_DEDUP_SECS: ${UNIGO_CLICK_DEDUP_SECS:-0}
       UNIGO_LINK_CACHE_SECS: ${UNIGO_LINK_CACHE_SECS:-300}
-      RUST_LOG: ${RUST_LOG:-unigo=info}
+      RUST_LOG: ${RUST_LOG:-unigo:info}
       TZ: ${TZ:-UTC}
     volumes:
       - unigo-data:/data

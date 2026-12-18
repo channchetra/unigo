@@ -2,7 +2,9 @@ mod auth;
 mod config;
 mod countries;
 mod db;
+mod dbapi;
 mod geo;
+mod geoip;
 mod kv;
 mod models;
 mod ratelimit;
@@ -16,7 +18,7 @@ use std::sync::Arc;
 
 use crate::config::Config;
 use crate::db::Db;
-use crate::geo::GeoReader;
+use crate::geoip::GeoIpBlocks;
 use crate::kv::Kv;
 use crate::templates::build_env;
 use crate::web::AppState;
@@ -35,6 +37,23 @@ async fn main() {
     let args: Vec<String> = std::env::args().collect();
     let config = Config::from_env();
 
+    if args.get(1).map(|s| s.as_str()) == Some("geoip-build") {
+        let (Some(input), Some(out)) = (args.get(2), args.get(3)) else {
+            eprintln!("Usage: unigo geoip-build <ipverse-country-dir> <output-file>");
+            std::process::exit(1);
+        };
+        match geoip::build_from_ipverse_dir(std::path::Path::new(input), std::path::Path::new(out)) {
+            Ok(s) => println!(
+                "Built GeoIP index from {} countries: {} IPv4 + {} IPv6 prefixes, {} bytes ({} overlaps trimmed) -> {}",
+                s.countries, s.ipv4_prefixes, s.ipv6_prefixes, s.bytes, s.overlaps_trimmed, out
+            ),
+            Err(e) => {
+                eprintln!("GeoIP build failed: {e}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     if args.get(1).map(|s| s.as_str()) == Some("reset-password") {
         reset_password(&config, &args);
         return;
@@ -64,11 +83,10 @@ fn reset_password(config: &Config, args: &[String]) {
         eprintln!("Password must be at least 8 characters.");
         std::process::exit(1);
     }
-    let db_path = config.data_dir.join("unigo.db");
-    let db = match Db::open(&db_path) {
+    let db = match Db::open(&config) {
         Ok(d) => d,
         Err(e) => {
-            eprintln!("Could not open database at {}: {e}", db_path.display());
+            eprintln!("Could not open database: {e}");
             std::process::exit(1);
         }
     };
@@ -83,7 +101,7 @@ fn reset_password(config: &Config, args: &[String]) {
         .with(|c| {
             c.execute(
                 "UPDATE users SET password_hash = ?1 WHERE email = ?2 COLLATE NOCASE",
-                rusqlite::params![hash, email],
+                crate::dbapi::params![hash, email],
             )
         })
         .unwrap_or(0);
@@ -103,20 +121,19 @@ fn reset_password(config: &Config, args: &[String]) {
 
 async fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&config.data_dir)?;
-    let db_path = config.data_dir.join("unigo.db");
-    let db = Db::open(&db_path)?;
+    let db = Db::open(&config)?;
+    tracing::info!("Database storage: libSQL ({} mode)", db.mode());
 
     // App secret: explicit env var, otherwise generated once and persisted.
+    // `meta_ensure` uses INSERT OR IGNORE + read-back so several HA instances
+    // starting simultaneously converge on the same secret.
     let secret = match &config.app_secret {
         Some(s) => s.clone(),
-        None => match db.meta_get("app_secret") {
-            Some(s) => s,
-            None => {
-                let s = util::random_token(32);
-                db.meta_set("app_secret", &s);
-                s
-            }
-        },
+        None => {
+            let candidate = util::random_token(32);
+            db.meta_ensure("app_secret", &candidate)
+                .unwrap_or(candidate)
+        }
     };
     util::set_process_secret(secret);
 
@@ -140,19 +157,28 @@ async fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         tracing::info!("No VALKEY_URL configured; using in-process cache, rate limits and direct click inserts");
     }
 
-    // Optional local GeoIP database.
-    let geoip = match &config.geoip_db {
-        Some(path) => match maxminddb::Reader::open_readfile(path) {
+    // Country geolocation from ipverse/geo-ip-blocks (compiled binary index).
+    let geoip = match geoip::resolve_dataset_path(config.geoip_file.as_deref(), &config.data_dir) {
+        Some((path, explicit)) => match GeoIpBlocks::load(&path) {
             Ok(reader) => {
-                tracing::info!("Loaded GeoIP database from {}", path.display());
-                Some(GeoReader(reader))
+                tracing::info!("Loaded ipverse GeoIP blocks from {} ({})", path.display(), reader);
+                Some(reader)
             }
             Err(e) => {
-                tracing::warn!("Could not load GeoIP database {}: {e}", path.display());
+                if explicit {
+                    tracing::warn!("Could not load UNIGO_GEOIP_FILE {}: {e}", path.display());
+                } else {
+                    tracing::warn!("Could not load GeoIP dataset {}: {e}", path.display());
+                }
                 None
             }
         },
-        None => None,
+        None => {
+            tracing::info!(
+                "No ipverse GeoIP dataset found (expected /usr/share/unigo/geoip/ipverse.bin or <data>/geoip/ipverse.bin); country falls back to proxy headers. Build one with scripts/fetch-geoip.sh"
+            );
+            None
+        }
     };
 
     let env = build_env();

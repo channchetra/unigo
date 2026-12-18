@@ -2,43 +2,49 @@
 
 **UniGo** is a modern, free and self-hosted link attribution platform: branded short links, real-time click analytics, QR codes, geo/device targeting, link controls (password, expiry, click limits), conversion tracking, a REST API and signed webhooks — with **multi-workspace access by user, group and domain**.
 
-> **Free forever, no vendor lock-in.** Every feature is included for every workspace: no pricing tiers, no plan limits, no seat caps and no paid add-ons. Your data lives in SQLite on your own server and can be exported at any time.
+> **Free forever, no vendor lock-in.** Every feature is included for every workspace: no pricing tiers, no plan limits, no seat caps and no paid add-ons. Your data lives in libSQL (SQLite-compatible) on your own server and can be exported at any time.
 
 The UX/UI is modelled on [Dub](https://github.com/dubinc/dub) (`dub.link`), while the redirector, password-gated links, expiry rules and rate limiting draw from [Cut](https://github.com/MendyLanda/cut). Unlike both, UniGo runs as **one lightweight Rust binary** with **no external services required**:
 
 - **Rust + Axum** backend, server-rendered with **MiniJinja** templates
 - **HTMX** for interactivity (search/filter, modals, CRUD flows, live updates) — no Node.js build step
-- **SQLite** (bundled, WAL mode) for storage — no Postgres/MySQL/PlanetScale
+- **libSQL** ([Turso](https://github.com/tursodatabase/libsql)) for storage — embedded local file by default, or remote `sqld`/Turso for HA, plus optional embedded replicas
 - **Valkey** instead of Redis for caching, rate limiting, click dedup and the click ingestion queue — optional, with a transparent in-process fallback
+- **Country GeoIP from [ipverse/geo-ip-blocks](https://github.com/ipverse/geo-ip-blocks)** — compiled into a compact in-memory index at build time; no MaxMind account or external lookup service
 - Hand-built CSS design system inspired by Dub (Inter + Satoshi, light & dark mode, responsive)
-- **Production-ready**: hardened `docker-compose.prod.yml`, multi-arch image on GHCR, Dokploy template files and CI — see [Deployment](#production-deployment).
+- **Production-ready, built locally**: hardened `docker-compose.prod.yml`, Dokploy stack built from your repo, HA reference stack (Caddy + 2× UniGo + `sqld` + Valkey), and local build/publish scripts — no GitHub CI required.
 
 ## Documentation
 
 | Guide | Contents |
 | --- | --- |
-| [Production deployment](docs/deployment.md) | Docker Compose production stack, reverse proxy/TLS (Caddy, Nginx), **Dokploy**, binary + systemd, backups/restore, upgrades, scaling, troubleshooting |
-| [Configuration & operations](docs/configuration.md) | Every environment variable, Valkey behaviour, data directory, DNS verification, CLI, webhooks, health checks |
+| [Architecture](docs/architecture.md) | Full system design: components, libSQL storage modes, request flows, HA topology & failover, security model, performance, schema, test matrix, limits |
+| [Production deployment](docs/deployment.md) | Docker Compose production stack (local builds), reverse proxy/TLS (Caddy, Nginx), **Dokploy**, **HA deployment**, binary + systemd, backups/restore, upgrades, troubleshooting |
+| [Configuration & operations](docs/configuration.md) | Every environment variable, libSQL modes, Valkey behaviour, GeoIP, key rules, import limits, backups, CLI, webhooks, health checks |
 | [Workspaces, groups & domains](docs/workspaces-groups-domains.md) | Multi-workspace model, roles & permission matrix, invites, user groups and access reconciliation, custom domains and Host routing |
-| [Dokploy deployment files](deploy/dokploy/README.md) | `template.toml`, Compose stack, catalog metadata and step-by-step Dokploy guide |
+| [Dokploy deployment files](deploy/dokploy/README.md) | Compose stack built from your repo, environment, domains, custom domains and troubleshooting |
+| [HA reference stack](deploy/ha/README.md) | Caddy load balancer + 2× UniGo + shared `sqld` + Valkey, failover check and production notes |
 
 ---
 
 ## Features
 
 ### Short links
-- Create links on the default domain or any custom domain with custom backhalves (multi-segment keys like `docs/start` are supported) or random unambiguous keys
+- Create links on the default domain or any custom domain with custom backhalves (multi-segment keys like `docs/start` are supported) or generated keys following a configurable **random key rule**
+- **Random key rules** (Settings → General): length range like `4-12`, fixed length like `8`, or patterns like `xxxx-yyyy-zzzz-aaaa` / `xxxx-####` — applied to the builder shuffle button, blank builder/API creation, and imports without keys
 - Rich link builder modal: destination autofill (title/description/OG image fetched from the page), tags, folders, comments, link preview & live QR preview
 - **UTM parameters** with reusable templates, plus **`ref`**
 - **Geo targeting** (country → destination) and **device targeting** (iOS / Android)
 - **Social previews** (custom OG title/description/image/video) and a bot **proxy page**, plus optional **iframe cloaking**
 - **Password protection** (Argon2 hashed, rate-limited unlock attempts, cookie-based unlock)
-- **Expiration** (UTC date, optional expired redirect URL) and **exact click limits** enforced atomically in SQLite
-- Archive / restore, duplicate, delete, CSV import & export
+- **Expiration** (UTC date, optional expired redirect URL) and **exact click limits** enforced atomically in libSQL
+- Archive / restore, duplicate, delete, CSV export
+- **Batch import** from pasted CSV, **CSV/Excel upload** (`.csv`, `.xlsx`, `.xls`, `.xlsb`, `.ods`) or a **Google Sheets link** (shared "Anyone with the link" or published to web); up to 5000 rows / 8 MB per batch, zip-bomb guarded, SSRF-safe allowlist
 - Search, filter (domain, tag, folder, archived) and sort with HTMX-powered live updates
 - 14-day click sparkline on every link card
 
 ### Analytics
+- Country/region/city/device/browser data with country resolved from client IPs via ipverse blocks
 - Dashboard with **clicks over time** (canvas-free SVG area chart drawn by ~150 lines of vanilla JS), delta vs previous period, unique visitors, QR scans, conversions & revenue
 - Ten breakdown cards: Top Links, Destinations, Referrers, Countries, Regions, Cities, Devices, Browsers, OS, Trigger (link vs QR)
 - Filters: link, domain, tag, folder, country, city, region, device, browser, OS, referrer, trigger, custom date range, plus presets (24h, 7d, 30d, 90d, 1y, all)
@@ -54,7 +60,8 @@ The UX/UI is modelled on [Dub](https://github.com/dubinc/dub) (`dub.link`), whil
 - Bot detection (user agents, HEAD requests, `?bot`) — bots are redirected but not counted; bots can receive the custom OG proxy page
 - `?qr=1` marks scans as QR triggers (QR codes generated by UniGo include it)
 - EU-friendly: raw IPs are not stored for EU countries; only a hashed identity is kept
-- Click handling pipeline: atomic counter update in SQLite → rich click event pushed to a **Valkey list** → background flusher batch-inserts into SQLite (falls back to direct insert when Valkey is unavailable)
+- Click handling pipeline: atomic counter update in libSQL → rich click event pushed to a **Valkey list** → background flusher batch-inserts into libSQL (falls back to direct insert when Valkey is unavailable)
+- **Country geolocation from ipverse/geo-ip-blocks** (compiled binary index, in-memory binary search); proxy country headers are only a fallback when an IP isn't covered
 - Optional unique-click window (`UNIGO_CLICK_DEDUP_SECS`) using Valkey `SET NX EX`, mirroring Dub's IP+UA dedup
 
 ### Domains
@@ -72,6 +79,7 @@ The UX/UI is modelled on [Dub](https://github.com/dubinc/dub) (`dub.link`), whil
 
 ### Library & developer tools
 - **Tags** with 11 colours, **Folders**, **UTM Templates** (unlimited)
+- **REST API** + **random-key endpoint** (`/links/random-key`) that generates unique keys from the workspace rule
 - **API Keys** with scopes (`links.read`, `links.write`, `domains.read`, `domains.write`, `analytics.read`), expiry and SHA-256 hashed storage
 - **Webhooks** for `link.created`, `link.updated`, `link.deleted`, `link.clicked`, `lead.created`, `sale.created` with HMAC-SHA256 signatures (`X-Unigo-Signature: sha256=…`), delivery logs and auto-disable after repeated failures
 - Account settings: profile, password change (signs out other sessions), groups, workspaces, theme
@@ -133,7 +141,7 @@ cargo run --release
 # open http://localhost:3000 and create the first account
 ```
 
-Data is stored in `./data/unigo.db` (SQLite). No Valkey needed to get started.
+Data is stored in `./data/unigo.db` (embedded libSQL). No Valkey and no external database are needed to get started. To include the ipverse GeoIP dataset locally, run `sh scripts/fetch-geoip.sh` after building (it writes `./data/geoip/ipverse.bin`, loaded automatically).
 
 ### With Valkey
 
@@ -153,26 +161,26 @@ cp .env.example .env    # set UNIGO_DEFAULT_DOMAIN / UNIGO_BASE_URL for producti
 docker compose up -d --build
 ```
 
-Everything runs with Compose: `unigo` (the app, serving `:3000`) and `valkey` on the private Compose network. SQLite lives in the `unigo-data` volume (owned by the non-root `unigo` user) and Valkey persistence in `valkey-data`. Both services have health checks and `restart: unless-stopped`. To run without Valkey, remove the `UNIGO_VALKEY_URL` and `valkey` service from the compose file. Useful commands: `docker compose ps`, `docker compose logs -f unigo`, `docker compose pull && docker compose up -d`, `docker compose down` (add `-v` to wipe data).
+Everything runs with Compose: `unigo` (the app, serving `:3000`) and `valkey` on the private Compose network. The libSQL database lives in the `unigo-data` volume (owned by the non-root `unigo` user) and Valkey persistence in `valkey-data`; the ipverse GeoIP index is baked into the image. Both services have health checks and `restart: unless-stopped`. To run without Valkey, remove the `UNIGO_VALKEY_URL` and `valkey` service from the compose file. Useful commands: `docker compose ps`, `docker compose logs -f unigo`, `docker compose up -d --build`, `docker compose down` (add `-v` to wipe data).
 
 ### Production deployment (Docker & Dokploy)
 
-- **Docker (production)**: `docker-compose.prod.yml` runs the published `ghcr.io/channchetra/unigo:latest` (or `UNIGO_IMAGE`) with a read-only root filesystem, non-root user, dropped capabilities, log rotation, health checks and a private memory-capped Valkey:
+- **Docker (production, local build)**: `docker-compose.prod.yml` builds the image on your machine from the `Dockerfile` (baking the pinned ipverse GeoIP index) and runs it read-only as non-root with dropped capabilities, log rotation, health checks and a private memory-capped Valkey:
 
   ```bash
   cp .env.example .env    # set UNIGO_DEFAULT_DOMAIN, UNIGO_BASE_URL, UNIGO_APP_SECRET
-  docker compose -f docker-compose.prod.yml pull
-  docker compose -f docker-compose.prod.yml up -d
+  docker compose -f docker-compose.prod.yml up -d --build
   ```
 
-- **Dokploy**: `deploy/dokploy/` contains a ready Compose stack, `template.toml` (auto-generated domain + `UNIGO_APP_SECRET`), catalog metadata and a logo. See [deploy/dokploy/README.md](deploy/dokploy/README.md) or the full [production guide](docs/deployment.md#3-dokploy-deployment).
-- **CI/CD**: `.github/workflows/ci.yml` runs unit tests and the Docker Compose E2E suite; `.github/workflows/docker-publish.yml` builds multi-arch (`linux/amd64`, `linux/arm64`) images to GHCR on pushes to `main` and `v*.*.*` tags.
+- **Dokploy**: `deploy/dokploy/` is a Compose stack that Dokploy builds directly from your Git repository on the server (no registry or CI needed). See [deploy/dokploy/README.md](deploy/dokploy/README.md) or the [production guide](docs/deployment.md#3-dokploy-deployment).
+- **High availability**: `deploy/ha/` runs Caddy (round-robin + active health checks + retries) in front of 2 stateless UniGo instances sharing a remote libSQL server (`sqld`, or point at Turso Cloud) and Valkey. See [deploy/ha/README.md](deploy/ha/README.md) and [docs/architecture.md § HA](docs/architecture.md#7-high-availability-ha-architecture).
+- **Local build helpers**: `scripts/build-image.sh` (build `unigo:prod`), `scripts/publish-image.sh` (optional multi-arch build + push to your own registry from your machine), `scripts/fetch-geoip.sh` (compile ipverse blocks; `GEOIP_REF=<commit>` to refresh).
 
-Full production instructions — reverse proxy/TLS (Caddy & Nginx), backups, upgrades, hardening checklist and troubleshooting — are in [docs/deployment.md](docs/deployment.md).
+Everything is built locally — there is no GitHub Actions workflow. Full production instructions — reverse proxy/TLS (Caddy & Nginx), backups, upgrades, hardening checklist and troubleshooting — are in [docs/deployment.md](docs/deployment.md).
 
 ### Single binary
 
-`cargo build --release` produces `target/release/unigo` with all templates, CSS, JS, fonts and icons embedded. Copy it to any Linux/macOS/Windows host with a writable data directory.
+`cargo build --release` produces `target/release/unigo` with all templates, CSS, JS, fonts and icons embedded. Copy it to any Linux/macOS/Windows host with a writable data directory (and optionally a compiled `ipverse.bin` GeoIP index).
 
 ---
 
@@ -182,24 +190,29 @@ Full production instructions — reverse proxy/TLS (Caddy & Nginx), backups, upg
 | --- | --- | --- |
 | `PORT` | `3000` | HTTP port |
 | `BIND_ADDR` | `0.0.0.0` | Bind address |
-| `UNIGO_DATA_DIR` | `./data` | Directory for `unigo.db` (SQLite) |
+| `UNIGO_DATA_DIR` | `./data` | Directory for the default libSQL file (`unigo.db`) and optional local GeoIP index |
 | `UNIGO_DEFAULT_DOMAIN` | `localhost:3000` | Default short domain (`host[:port]`) |
-| `UNIGO_BASE_URL` | derived from request | Public dashboard base URL (e.g. `https://app.example.com`) |
+| `UNIGO_BASE_URL` | derived from request | Public dashboard base URL (e.g. `https://links.example.com`) |
+| `UNIGO_DATABASE_URL` | empty (local file) | libSQL target: empty/file = embedded `/data/unigo.db`; `http(s)://` or `libsql://` = remote `sqld`/Turso for HA |
+| `UNIGO_DATABASE_AUTH_TOKEN` | empty | Auth token for remote libSQL / Turso |
+| `UNIGO_DATABASE_REPLICA_PATH` | unset | Optional embedded replica path when using a remote URL (single-instance local reads; not for round-robin HA) |
+| `UNIGO_DATABASE_SYNC_SECS` | `30` | Embedded replica sync interval in seconds |
 | `UNIGO_VALKEY_URL` | unset | Valkey/Redis URL; enables caching, rate-limit sharing, click queue & dedup |
-| `UNIGO_APP_SECRET` | generated & stored in DB | Secret for signing cookies/identity hashes |
-| `UNIGO_GEOIP_DB` | unset | Optional MaxMind GeoLite2/GeoIP2 `.mmdb` City database |
+| `UNIGO_APP_SECRET` | generated & stored in DB | Secret for signing cookies/identity hashes (same value on all HA instances) |
+| `UNIGO_GEOIP_FILE` | image path | Compiled ipverse GeoIP block index (`/usr/share/unigo/geoip/ipverse.bin` in Docker) |
+| `UNIGO_GOOGLE_SHEETS_BASE` | `https://docs.google.com` | Override only for a Sheets egress proxy/tests; sheet URLs stay restricted to `docs.google.com` |
 | `UNIGO_AUTO_VERIFY_DOMAINS` | `0` | Skip DNS TXT verification for added domains |
 | `UNIGO_DISABLE_SIGNUPS` | `0` | Close public registration: hides sign-up UI/links, blocks `POST /register`; existing users can still log in and accept invites |
 | `UNIGO_CLICK_DEDUP_SECS` | `0` | Unique-click window in seconds (0 = count every click) |
 | `UNIGO_LINK_CACHE_SECS` | `300` | Link cache TTL (Valkey / in-process) |
 | `RUST_LOG` | `unigo=info` | Tracing filter |
 
-Geolocation without a `.mmdb`: UniGo reads `CF-IPCountry`, `X-Vercel-IP-Country`, `X-Country-Code`, `X-Geo-Country` (plus region/city/continent variants) and `X-Forwarded-For`/`CF-Connecting-IP`. Behind a reverse proxy, forward those headers (or mount a local GeoIP database).
+**Geolocation**: country comes from the client IP using the bundled ipverse/geo-ip-blocks index (built from the pinned commit at image build time; override `GEOIP_REF` or point `UNIGO_GEOIP_FILE` at a compiled `ipverse.bin`). Only IPs not covered by any block fall back to proxy country headers (`CF-IPCountry`, `X-Vercel-IP-Country`, `X-Country-Code`, `X-Geo-Country`). Region/city/continent come from proxy headers when present (`X-Vercel-IP-City`, `CF-IPCity`, `CF-Region`, …). Your proxy must overwrite `X-Forwarded-For`/`CF-Connecting-IP` with the real client IP. See [docs/configuration.md](docs/configuration.md#geoip-ipversego-ip-blocks).
 
 ### Reverse proxy notes
 
-- Forward `Host` / `X-Forwarded-Host` and `X-Forwarded-Proto: https` so cookies get the `Secure` flag, generated short URLs use `https`, and custom domains resolve.
-- Point custom domains at the same UniGo instance (CNAME/A record). UniGo decides between dashboard and redirector by checking whether the `Host` matches a workspace's custom domain.
+- Forward `Host` / `X-Forwarded-Host` and `X-Forwarded-Proto: https` so cookies get the `Secure` flag, generated short URLs use `https`, and custom domains resolve. Overwrite `X-Forwarded-For` with the real client IP for GeoIP and rate limits.
+- Point custom domains at the same UniGo instance/load balancer (CNAME/A record). UniGo decides between dashboard and redirector by checking whether the `Host` matches a workspace's custom domain.
 
 ---
 
@@ -261,17 +274,20 @@ Deliveries time out after 8s; the last deliveries (status, duration, error) are 
 src/
   main.rs          CLI entry (serve / reset-password / --version), startup
   config.rs        Environment configuration
-  db.rs            SQLite connection, schema & usage queries
+  dbapi.rs         Synchronous SQL facade over the async libSQL SDK (worker thread, tx, values/rows)
+  db.rs            libSQL open/init, schema + migrations, usage queries, meta helpers
+  geoip.rs         ipverse/geo-ip-blocks parser, binary index builder/loader, country lookup
   models.rs        Domain structs shared by handlers, templates & API
   auth.rs          Argon2 passwords, sessions, cookies, flash messages
   kv.rs            Valkey client + in-process fallback + reconnect loop
   ratelimit.rs     Layered fixed-window limits (login, register, unlock, invites)
-  geo.rs           IP extraction, UA parsing (woothee + overrides), bot detection, GeoIP
-  util.rs          IDs, hashing, URL/key validation, date/number formatting
+  geo.rs           IP extraction, UA parsing (woothee + overrides), bot detection, GeoIP merge
+  util.rs          IDs, key rules, hashing, URL/key validation, date/number formatting
   templates.rs     MiniJinja environment, filters, embedded static assets
   countries.rs     ISO-3166 alpha-2 → name table
   services/
     click.rs       Click events, Valkey queue flusher, conversion recording
+    importer.rs    CSV / Excel (.xlsx/.xls/.xlsb/.ods) / Google Sheets import + zip-bomb guard
     webhooks.rs    Signed webhook delivery + logs + test event
     qr.rs          SVG/PNG QR rendering
     metatags.rs    HTML metadata extraction for the link builder
@@ -293,16 +309,18 @@ src/
     api.rs         REST API v1, QR, metatags, conversion tracking endpoints
 templates/         MiniJinja templates (layouts, pages, modals, partials, icons)
 static/            CSS design system, app.js, htmx.min.js, embedded fonts, favicon
-deploy/dokploy/    Dokploy template (compose, template.toml, metadata, logo)
-docs/              Deployment, configuration and workspace/group/domain guides
+scripts/           fetch-geoip.sh, build-image.sh, publish-image.sh (local builds)
+deploy/dokploy/    Dokploy stack built from this repository
+deploy/ha/         HA reference stack (Caddy LB + 2× UniGo + sqld + Valkey)
+docs/              Architecture, deployment, configuration, workspace/group/domain guides
 ```
 
 ### Request lifecycle highlights
 
 - **Custom-domain middleware** checks `Host` against the `domains` table before routing; custom-domain requests go straight to the redirector for the owning workspace, dashboard requests continue to the Axum router.
-- **Workspace membership** is resolved through `workspace_members` (direct memberships and memberships granted through a user group keep their provenance in `via_group_id`). Group changes are reconciled in a single SQLite transaction so adding/removing group members grants or revokes workspace access across every workspace the group is granted, while direct roles stay untouched.
+- **Workspace membership** is resolved through `workspace_members` (direct memberships and memberships granted through a user group keep their provenance in `via_group_id`). Group changes are reconciled in a single libSQL transaction so adding/removing group members grants or revokes workspace access across every workspace the group is granted, while direct roles stay untouched.
 - **Redirector** (`web/redirect.rs`) is a single unified handler: cache lookup → expiry/limit checks → password gate → bot/proxy handling → optional dedup → atomic click consume → target selection (iOS/Android/geo) → UTM & query merge → click event enqueue → `302` (or cloaked iframe/proxy page).
-- **Click pipeline**: Valkey `RPUSH unigo:clicks` on redirect; a background task `LPOP`s batches of 500 every 600ms and inserts them into `clicks` in one SQLite transaction. Without Valkey, events are inserted directly.
+- **Click pipeline**: Valkey `RPUSH unigo:clicks` on redirect; a background task `LPOP`s batches of 500 every 600ms and inserts them into `clicks` in one libSQL transaction. Without Valkey, events are inserted directly.
 - **Cache**: links are cached as JSON under `unigo:link:{domain}:{key}` and invalidated on create/update/delete. Workspace rate limits use `rl:*` keys; dedup uses `unigo:dedup:*`.
 
 ### What was learned from Dub & Cut
@@ -313,7 +331,7 @@ From **Dub** (design & platform scope):
 From **Cut** (redirector discipline):
 - Minimal dependency-minded self-hosting, password-gated links with per-IP/link layered fixed-window rate limits (same tier shape: minute/hour/day), expiry + exact click caps, owner-friendly admin patterns, clean status pages for expired/limited/missing links, honest not-found pages.
 
-UniGo re-implements these ideas in Rust with HTMX, SQLite and optional Valkey, keeping the footprint minimal — no third-party analytics, auth, mail or billing services.
+UniGo re-implements these ideas in Rust with HTMX, libSQL (embedded or remote for HA) and optional Valkey, keeping the footprint minimal — no third-party analytics, auth, mail, billing or CI services. See [docs/architecture.md](docs/architecture.md) for the full design, including the HA topology and failover behaviour.
 
 ---
 
@@ -321,7 +339,7 @@ UniGo re-implements these ideas in Rust with HTMX, SQLite and optional Valkey, k
 
 ```bash
 cargo check          # fast type-check
-cargo test           # unit tests (URL/key validation, redirect URL merging, targeting, metatags, KV fallback)
+cargo test           # 18 unit tests (URL/key rules, redirect merging, targeting, metatags, KV fallback, importer, GeoIP)
 cargo build --release
 RUST_LOG=unigo=debug cargo run
 ```
@@ -334,15 +352,18 @@ With the Docker Compose stack running:
 node tests/e2e.mjs
 ```
 
-The suite has 85 checks covering registration/login/sessions, API keys & scopes, REST CRUD, redirector behaviour (UTM/query merging, attribution, no-track, bots, geo/device targeting, cloaking, OG proxy), password/expiry/click-limit controls, Valkey click pipeline, analytics/events/conversions, QR codes, metadata fetching, custom domains via Host routing, tags/folders/UTM templates, builder form flows, CSV import/export, the free edition (no pricing/billing routes, no tag limits), members/invites/roles, **groups & multi-workspace access** (granting one group to multiple workspaces, automatic grant/revoke reconciliation, direct-role preservation and group deletion), workspaces, signed webhooks (a local receiver verifies HMAC signatures), account settings, password change and logout. It uses unique suffixes so it can run against a populated instance. The webhook receiver defaults to `host.docker.internal` and `127.0.0.1`; on Linux hosts where containers reach the host through the Docker bridge set `WEBHOOK_BIND=0.0.0.0` (the CI workflow does this).
+The suite has **88 checks** covering registration/login/sessions, API keys & scopes, REST CRUD, redirector behaviour (UTM/query merging, attribution, no-track, bots, geo/device targeting, cloaking, OG proxy), password/expiry/click-limit controls, Valkey click pipeline, analytics/events/conversions, **GeoIP from ipverse blocks** (including overriding proxy country headers and fallback), QR codes, metadata fetching, custom domains via Host routing, tags/folders/UTM templates, builder form flows, **random key rules** (range/pattern across builder, random-key API, API creation and import), CSV export/import, **CSV file upload, `.xlsx` upload and Google Sheets import** (allowlist validation + mock server flow), the free edition (no pricing/billing routes, no tag limits), members/invites/roles, **groups & multi-workspace access**, workspaces, signed webhooks (HMAC), account settings, password change and logout.
+
+It runs against all storage modes — local libSQL, remote `sqld`, embedded replica and the 2-instance HA stack — using unique suffixes per run. Environment options: `E2E_DB_MODE=local|remote|replica`; `E2E_PROXY_SANITIZES_XFF=1` when behind the HA Caddy proxy; `E2E_SHEETS_MOCK=1` (with the app started with `UNIGO_GOOGLE_SHEETS_BASE=http://host.docker.internal:18999`) to exercise the full Google Sheets flow against a local mock server; `WEBHOOK_BIND=0.0.0.0` on Linux hosts where containers reach the host through the Docker bridge.
 
 Requirements: Rust 1.85+ (edition 2024; built with 1.99). No Node.js toolchain is required.
 
 ### CLI
 
 ```bash
-unigo                             # start server (reads env vars)
-unigo reset-password <email> <new-password>   # changes a user's password & signs out sessions
+unigo                                            # start server (reads env vars)
+unigo reset-password <email> <new-password>      # change a password & sign out sessions (uses configured libSQL)
+unigo geoip-build <country-dir> <out-file>       # compile ipverse country/* files into ipverse.bin
 unigo --version
 ```
 
@@ -357,10 +378,12 @@ UNIGO_DATA_DIR=./data ./target/release/unigo reset-password ada@example.com "a-n
 ## Security notes
 
 - Passwords: Argon2id (user & link passwords), never stored in plaintext.
-- Sessions: 32-byte random tokens, only SHA-256 hashes stored in SQLite; `HttpOnly`, `SameSite=Lax`, `Secure` when HTTPS is detected.
+- Sessions: 32-byte random tokens, only SHA-256 hashes stored in libSQL; `HttpOnly`, `SameSite=Lax`, `Secure` when HTTPS is detected.
 - CSRF: state-changing dashboard/API-token forms rely on `SameSite=Lax` cookies; the JSON API uses bearer tokens.
 - Workspace isolation: every workspace-scoped handler checks membership (`require_ws`) and manager/owner permissions; group grants are validated so managers can only grant groups they own, only owners can grant admin roles, and only the workspace owner or the group owner can revoke a grant.
-- Deployment hardening: the production Compose stack runs the app read-only as uid `10001` with all capabilities dropped, `no-new-privileges`, health checks, log rotation and Valkey kept off the host network.
+- Deployment hardening: production Compose/Dokploy/HA stacks run the app read-only as uid `10001` with all capabilities dropped, `no-new-privileges`, health checks, log rotation; Valkey and `sqld` stay on private networks. The image bakes the pinned ipverse GeoIP dataset (no runtime download).
+- Import security: Google Sheets imports are restricted to `docs.google.com/spreadsheets/…` paths (CSV-only fetch, SSRF-safe), uploads are size/row limited and parsed in memory, and zipped workbooks are checked for zip-bomb expansion before parsing.
+- HA security: all instances share one `UNIGO_APP_SECRET`; the LB must overwrite `X-Forwarded-For` (the reference Caddy config does) so GeoIP/rate limits can't be spoofed.
 - Rate limits: login (10/min, 30/hour, 120/day per IP), registration (5/min, 20/hour, 60/day), link unlock (10/min, 30/hour, 100/day per IP+link), invites (20/min, 100/hour) — enforced with Valkey counters (shared across instances) or in-process fallback.
 - API keys & webhook secrets: keys stored hashed; webhooks signed with HMAC-SHA256.
 - Click limits are enforced with a single conditional `UPDATE`, so concurrent requests cannot exceed the cap.
@@ -375,4 +398,5 @@ UNIGO_DATA_DIR=./data ./target/release/unigo reset-password ada@example.com "a-n
 - Fonts embedded in `static/fonts`: **Satoshi** (Fontshare / Indian Type Foundry) and **Inter** (Rasmus Andersson) under the SIL Open Font License 1.1.
 - [HTMX](https://htmx.org) 2.0.8 (BSD 2-Clause) is bundled in `static/js/htmx.min.js`.
 - Icons are inline Lucide-style SVG paths written for this project.
+- Storage: [libSQL](https://github.com/tursodatabase/libsql) (MIT). GeoIP data: [ipverse/geo-ip-blocks](https://github.com/ipverse/geo-ip-blocks). Spreadsheet parsing: [calamine](https://github.com/tafia/calamine) (MIT).
 - UniGo is released under the MIT License (see `LICENSE`).

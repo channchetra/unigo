@@ -1,0 +1,27 @@
+{
+	admin off
+	auto_https off
+}
+
+:80 {
+	log {
+		output stdout
+		format json
+	}
+
+	# Round-robin across stateless UniGo instances. Active health checks eject an
+	# unhealthy instance, and lb_try_* transparently retries another upstream if a
+	# connection fails mid-flight, so deploys/failovers don't surface 502s.
+	reverse_proxy unigo-1:3000 unigo-2:3000 {
+		lb_policy round_robin
+		lb_try_duration 5s
+		lb_try_interval 200ms
+		fail_duration 15s
+		max_fails 1
+		health_uri /health
+		health_interval 3s
+		health_timeout 2s
+		health_fails 1
+		health_passes 1
+	}
+}

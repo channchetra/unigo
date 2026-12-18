@@ -242,11 +242,11 @@ curl -X POST {{ app_url }}/api/v1/links \
         <div>
           <span class="bento-icon">{{ icons.icon("server") }}</span>
           <h3>Lightweight, self-hosted, yours forever</h3>
-          <p>One Rust binary serving server-rendered pages with HTMX. SQLite embeds your data, Valkey (optional) powers caching, rate limits and the click queue. No Postgres, no Kafka, no cloud accounts required.</p>
+          <p>One Rust binary serving server-rendered pages with HTMX. libSQL embeds your data locally or connects to remote sqld/Turso for HA, Valkey (optional) powers caching, rate limits and the click queue. No Postgres, no Kafka, no cloud accounts required.</p>
         </div>
         <div class="mini-target" style="grid-template-columns:1fr 1fr">
           <div class="cell"><strong>{{ icons.icon("zap") }} Rust + Axum</strong><code>fast, single binary</code></div>
-          <div class="cell"><strong>{{ icons.icon("database") }} SQLite (WAL)</strong><code>zero-config storage</code></div>
+          <div class="cell"><strong>{{ icons.icon("database") }} libSQL (Turso)</strong><code>embedded or remote HA</code></div>
           <div class="cell"><strong>{{ icons.icon("layers") }} Valkey</strong><code>cache · queue · limits</code></div>
           <div class="cell"><strong>{{ icons.icon("code") }} HTMX frontend</strong><code>no build step needed</code></div>
           <div class="cell"><strong>{{ icons.icon("rocket") }} Docker + Dokploy</strong><code>production-ready deploys</code></div>
@@ -404,12 +404,12 @@ curl -X POST {{ app_url }}/api/v1/links \
         <li>{{ icons.icon("check-circle") }} Geo &amp; device targeting, cloaking &amp; OG previews</li>
         <li>{{ icons.icon("check-circle") }} Conversion tracking, leads &amp; revenue attribution</li>
         <li>{{ icons.icon("check-circle") }} Scoped API keys, REST API &amp; signed webhooks</li>
-        <li>{{ icons.icon("check-circle") }} CSV import/export, tags, folders &amp; UTM templates</li>
+        <li>{{ icons.icon("check-circle") }} CSV, Excel &amp; Google Sheets import, tags, folders &amp; UTM templates</li>
       </ul>
     </div>
     <div class="free-foot">
       <a class="btn btn-primary btn-lg" href="{{ dashboard_url if user else ('/login' if signups_disabled else '/register') }}">{% if user %}Open dashboard{% elif signups_disabled %}Log in{% else %}Get started free{% endif %} {{ icons.icon("arrow-right") }}</a>
-      <p class="pricing-note" style="margin-top:0;text-align:left">No vendor lock-in. Your data lives in SQLite on your own server — export your links and analytics whenever you want, or move it anywhere.</p>
+      <p class="pricing-note" style="margin-top:0;text-align:left">No vendor lock-in. Your data lives in libSQL (SQLite-compatible) on your own server — export your links and analytics whenever you want, or move it anywhere.</p>
     </div>
   </div>
 </section>
@@ -422,11 +422,11 @@ curl -X POST {{ app_url }}/api/v1/links \
   <div class="faq">
     <details class="faq-item" open>
       <summary>What makes UniGo different from hosted link platforms?{{ icons.icon("plus") }}</summary>
-      <div class="faq-a">UniGo is a complete link attribution platform that you run yourself. Links, analytics, conversion events and team data live in an embedded SQLite database on your server. There are no external databases, analytics clouds or payment providers to wire up.</div>
+      <div class="faq-a">UniGo is a complete link attribution platform that you run yourself. Links, analytics, conversion events and team data live in a libSQL (SQLite-compatible) database — embedded on your server by default, or remote sqld/Turso when you need HA. There are no analytics clouds or payment providers to wire up. Country geolocation comes from ipverse/geo-ip-blocks, compiled into the image.</div>
     </details>
     <details class="faq-item">
       <summary>Do I need Valkey or Redis to run UniGo?{{ icons.icon("plus") }}</summary>
-      <div class="faq-a">No. Valkey is optional. When <code>VALKEY_URL</code> is configured, UniGo uses Valkey for link caching, rate limiting, click deduplication and a click ingestion queue. Without it, UniGo falls back to an in-process cache and writes clicks straight to SQLite — everything keeps working.</div>
+      <div class="faq-a">No. Valkey is optional. When <code>VALKEY_URL</code> is configured, UniGo uses Valkey for link caching, rate limiting, click deduplication and a click ingestion queue. Without it, UniGo falls back to an in-process cache and writes clicks straight to libSQL - everything keeps working.</div>
     </details>
     <details class="faq-item">
       <summary>Is UniGo really free? What's the catch?{{ icons.icon("plus") }}</summary>
@@ -446,7 +446,7 @@ curl -X POST {{ app_url }}/api/v1/links \
     </details>
     <details class="faq-item">
       <summary>How is UniGo built?{{ icons.icon("plus") }}</summary>
-      <div class="faq-a">The backend is a single Rust service built on Axum, with MiniJinja templates, HTMX for interactivity and a hand-built design system inspired by Dub. Storage is SQLite in WAL mode, with optional Valkey for caching and queueing. No Node.js build step is required to run it.</div>
+      <div class="faq-a">The backend is a single Rust service built on Axum, with MiniJinja templates, HTMX for interactivity and a hand-built design system inspired by Dub. Storage is libSQL (embedded local file or remote/HA), with optional Valkey for caching and queueing. No Node.js build step or CI pipeline is required to run or deploy it.</div>
     </details>
     <details class="faq-item">
       <summary>Is my click data private?{{ icons.icon("plus") }}</summary>
@@ -478,7 +478,7 @@ curl -X POST {{ app_url }}/api/v1/links \
         <div class="footer-stack">
           <span class="scope-chip">Rust</span>
           <span class="scope-chip">HTMX</span>
-          <span class="scope-chip">SQLite</span>
+          <span class="scope-chip">libSQL</span>
           <span class="scope-chip">Valkey</span>
         </div>
       </div>

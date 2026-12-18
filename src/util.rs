@@ -170,6 +170,140 @@ pub fn random_key() -> String {
     random_string(ALPHABET_UNAMBIG, 7)
 }
 
+/// Maximum key length accepted by [`normalize_key`].
+pub const MAX_KEY_LEN: usize = 120;
+/// Upper bound for random key length rules (keeps generated links readable).
+pub const MAX_RANDOM_KEY_LEN: usize = 64;
+
+/// Parsed random-key generation rule.
+///
+/// Accepted forms:
+/// - `min-max`, e.g. `4-12`: random length between min and max (inclusive)
+/// - `n`, e.g. `8`: exact random length
+/// - a pattern, e.g. `xxxx-yyyy-zzzz-aaaa` or `xxxx-####`:
+///   every ASCII letter is a placeholder for a random lowercase
+///   letter/digit, `#` is a placeholder for a random digit, and digits,
+///   `-` and `_` are literal characters.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeyRule {
+    Range { min: usize, max: usize },
+    Exact(usize),
+    Pattern(String),
+}
+
+/// Validate and normalize a key rule. Returns the trimmed rule string.
+pub fn validate_key_rule(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    parse_key_rule(trimmed)?;
+    Ok(trimmed.to_string())
+}
+
+/// Parse a key rule string.
+pub fn parse_key_rule(raw: &str) -> Result<KeyRule, String> {
+    let rule = raw.trim();
+    if rule.is_empty() {
+        return Err("Key rule can't be empty.".into());
+    }
+    if rule.len() > MAX_KEY_LEN {
+        return Err(format!("Key rule must be {MAX_KEY_LEN} characters or fewer."));
+    }
+    let bytes = rule.as_bytes();
+    if bytes.iter().all(|b| b.is_ascii_digit() || *b == b'-') && bytes.iter().any(|b| b.is_ascii_digit()) {
+        if let Some((a, b)) = rule.split_once('-') {
+            if b.contains('-') {
+                return Err(invalid_rule_msg());
+            }
+            let min: usize = a.parse().map_err(|_| invalid_rule_msg())?;
+            let max: usize = b.parse().map_err(|_| invalid_rule_msg())?;
+            if min == 0 || max == 0 {
+                return Err("Key length must be at least 1.".into());
+            }
+            if min > max {
+                return Err("Key rule minimum length can't be greater than the maximum.".into());
+            }
+            if max > MAX_RANDOM_KEY_LEN {
+                return Err(format!(
+                    "Key rule maximum length can't exceed {MAX_RANDOM_KEY_LEN}."
+                ));
+            }
+            return Ok(KeyRule::Range { min, max });
+        }
+        let n: usize = rule.parse().map_err(|_| invalid_rule_msg())?;
+        if n == 0 {
+            return Err("Key length must be at least 1.".into());
+        }
+        if n > MAX_RANDOM_KEY_LEN {
+            return Err(format!(
+                "Key rule length can't exceed {MAX_RANDOM_KEY_LEN}."
+            ));
+        }
+        return Ok(KeyRule::Exact(n));
+    }
+
+    let mut placeholders = 0usize;
+    for (i, ch) in rule.chars().enumerate() {
+        if ch.is_ascii_alphabetic() {
+            placeholders += 1;
+        } else if ch == '#' {
+            placeholders += 1;
+        } else if ch.is_ascii_digit() || ch == '-' || ch == '_' {
+            // Literal characters allowed by normalize_key.
+            if i == 0 && ch == '_' {
+                return Err("Key rule can't start with a literal underscore.".into());
+            }
+        } else {
+            return Err(format!(
+                "Invalid character \"{ch}\" in key rule. Use letters, #, digits, - and _."
+            ));
+        }
+    }
+    if placeholders == 0 {
+        return Err(
+            "Key rule pattern needs at least one placeholder: a letter or #.".into(),
+        );
+    }
+    Ok(KeyRule::Pattern(rule.to_string()))
+}
+
+fn invalid_rule_msg() -> String {
+    "Key rule must be a length range like 4-12, a fixed length like 8, or a pattern like xxxx-yyyy-zzzz-aaaa.".into()
+}
+
+/// Generate a random key according to a rule (or the default 7-character key).
+pub fn generate_key_with_rule(rule: Option<&str>) -> String {
+    let parsed = match rule.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(raw) => match parse_key_rule(raw) {
+            Ok(r) => r,
+            Err(_) => return random_key(),
+        },
+        None => return random_key(),
+    };
+    let mut rng = rand::rng();
+    match parsed {
+        KeyRule::Exact(n) => random_string(ALPHABET_UNAMBIG, n),
+        KeyRule::Range { min, max } => {
+            let len = rng.random_range(min..=max);
+            random_string(ALPHABET_UNAMBIG, len)
+        }
+        KeyRule::Pattern(pattern) => {
+            let mut out = String::with_capacity(pattern.len());
+            for ch in pattern.chars() {
+                if ch.is_ascii_alphabetic() {
+                    let idx = rng.random_range(0..ALPHABET_UNAMBIG.len());
+                    out.push(ALPHABET_UNAMBIG[idx] as char);
+                } else if ch == '#' {
+                    // Unambiguous digits 2-9 (the first 8 bytes of ALPHABET_UNAMBIG).
+                    let idx = rng.random_range(0..8);
+                    out.push(ALPHABET_UNAMBIG[idx] as char);
+                } else {
+                    out.push(ch);
+                }
+            }
+            out
+        }
+    }
+}
+
 pub fn slugify(input: &str) -> String {
     let mut out = String::new();
     let mut last_dash = false;
@@ -425,5 +559,59 @@ mod tests {
         assert_eq!(fmt_num(1234567), "1,234,567");
         assert_eq!(fmt_num(12), "12");
         assert_eq!(fmt_compact(12500), "12.5K");
+    }
+
+    #[test]
+    fn key_rules_parse_and_validate() {
+        assert_eq!(validate_key_rule(" 4-12 ").unwrap(), "4-12");
+        assert_eq!(parse_key_rule("4-12").unwrap(), KeyRule::Range { min: 4, max: 12 });
+        assert_eq!(parse_key_rule("8").unwrap(), KeyRule::Exact(8));
+        assert!(matches!(
+            parse_key_rule("xxxx-yyyy-zzzz-aaaa").unwrap(),
+            KeyRule::Pattern(_)
+        ));
+        assert!(parse_key_rule("xxxx-####").is_ok());
+        assert!(parse_key_rule("12-4").is_err(), "min > max");
+        assert!(parse_key_rule("0-5").is_err(), "zero min");
+        assert!(parse_key_rule("1-99").is_err(), "too long");
+        assert!(parse_key_rule("----").is_err(), "no placeholders");
+        assert!(parse_key_rule("xx!").is_err(), "invalid char");
+        assert!(parse_key_rule("_xx").is_err(), "leading underscore literal");
+        assert!(parse_key_rule("ab/cd").is_err(), "slash not allowed in patterns");
+        assert!(validate_key_rule("").is_err());
+    }
+
+    #[test]
+    fn key_rules_generate_matching_keys() {
+        for _ in 0..40 {
+            let k = generate_key_with_rule(Some("4-12"));
+            assert!((4..=12).contains(&k.len()), "range length: {k}");
+            assert!(k.bytes().all(|b| ALPHABET_UNAMBIG.contains(&b)), "alphabet: {k}");
+            assert_eq!(k, normalize_key(&k).unwrap());
+
+            let k = generate_key_with_rule(Some("9"));
+            assert_eq!(k.len(), 9);
+
+            let k = generate_key_with_rule(Some("xxxx-yyyy-zzzz-aaaa"));
+            let parts: Vec<&str> = k.split('-').collect();
+            assert_eq!(parts.len(), 4, "pattern groups: {k}");
+            assert!(parts.iter().all(|p| p.len() == 4), "group length: {k}");
+            assert!(
+                k.bytes().all(|b| ALPHABET_UNAMBIG.contains(&b) || b == b'-'),
+                "pattern alphabet: {k}"
+            );
+
+            let k = generate_key_with_rule(Some("xxxx-####"));
+            let p: Vec<&str> = k.split('-').collect();
+            assert_eq!(p.len(), 2, "digit pattern: {k}");
+            assert_eq!(p[0].len(), 4);
+            assert_eq!(p[1].len(), 4);
+            assert!(p[1].bytes().all(|b| (b'2'..=b'9').contains(&b)), "digits: {k}");
+
+            let k = generate_key_with_rule(None);
+            assert_eq!(k.len(), 7);
+            // Invalid rules safely fall back to the default key format.
+            assert_eq!(generate_key_with_rule(Some("12-4")).len(), 7);
+        }
     }
 }

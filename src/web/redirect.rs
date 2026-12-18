@@ -6,7 +6,7 @@ use axum::extract::{Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use rusqlite::OptionalExtension;
+use crate::dbapi::OptionalExtension;
 use serde_json::json;
 use std::net::SocketAddr;
 
@@ -689,12 +689,12 @@ async fn handle_short_request(
 
 /// Atomically increment the click counter, enforcing `max_clicks`.
 /// Returns Ok(false) when the link has reached its click limit.
-fn consume_click(state: &AppState, link: &Link, now: i64) -> rusqlite::Result<bool> {
+fn consume_click(state: &AppState, link: &Link, now: i64) -> crate::dbapi::Result<bool> {
     let updated = state.db.with(|c| {
         c.execute(
             "UPDATE links SET clicks = clicks + 1, last_clicked_at = ?1
              WHERE id = ?2 AND (max_clicks IS NULL OR clicks < max_clicks)",
-            rusqlite::params![now, link.id],
+            crate::dbapi::params![now, link.id],
         )
     })?;
     Ok(updated > 0)

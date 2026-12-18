@@ -1,0 +1,157 @@
+# UniGo — high-availability reference stack
+#
+#   Caddy (round-robin + health checks) ──▶ unigo-1 ─┐
+#                                       └─▶ unigo-2 ─┼─▶ sqld (libSQL, shared DB)
+#                                                    ├─▶ valkey (cache/rate limit/click queue)
+#                                                    └─▶ shared UNIGO_APP_SECRET
+#
+# Both UniGo instances are stateless: sessions, links, analytics and API keys
+# live in the shared libSQL server (sqld), caches and the click queue live in
+# Valkey. Requests are balanced across both instances, so any single UniGo
+# instance can fail or be rolled without losing traffic or sessions.
+#
+# Usage (local build from this repository, no CI needed):
+#   cp .env.example .env    # set UNIGO_DEFAULT_DOMAIN, UNIGO_BASE_URL, UNIGO_APP_SECRET
+#   docker compose -f deploy/ha/docker-compose.yml up -d --build
+#
+# For production put TLS in front (see docs/deployment.md); for a managed HA
+# data tier point UNIGO_DATABASE_URL at Turso Cloud instead of the local sqld.
+# See deploy/ha/README.md and docs/architecture.md for the full topology.
+
+name: unigo-ha
+
+x-unigo-base: &unigo-base
+  image: ${UNIGO_IMAGE:-unigo:ha}
+  build:
+    context: ../..
+    dockerfile: Dockerfile
+    args:
+      GEOIP_REF: ${GEOIP_REF:-6858afa518899d27d086aae7a8ef6f2a6de0adad}
+  restart: unless-stopped
+  init: true
+  depends_on:
+    sqld:
+      condition: service_healthy
+    valkey:
+      condition: service_healthy
+  environment: &unigo-env
+    UNIGO_DATA_DIR: /data
+    # Shared primary database. Override to a Turso/libSQL URL for managed HA.
+    UNIGO_DATABASE_URL: ${UNIGO_DATABASE_URL:-http://sqld:8080}
+    UNIGO_DATABASE_AUTH_TOKEN: ${UNIGO_DATABASE_AUTH_TOKEN:-}
+    # Optional embedded replica per instance (local reads, remote writes):
+    # UNIGO_DATABASE_REPLICA_PATH=/data/replica.db
+    UNIGO_DATABASE_REPLICA_PATH: ${UNIGO_DATABASE_REPLICA_PATH:-}
+    UNIGO_DATABASE_SYNC_SECS: ${UNIGO_DATABASE_SYNC_SECS:-30}
+    UNIGO_VALKEY_URL: valkey://valkey:6379
+    UNIGO_DEFAULT_DOMAIN: ${UNIGO_DEFAULT_DOMAIN:-localhost:3000}
+    UNIGO_BASE_URL: ${UNIGO_BASE_URL:-http://localhost:3000}
+    # Required for multi-instance deployments so sessions/cookies verify on
+    # every instance (all instances must share the same value).
+    UNIGO_APP_SECRET: ${UNIGO_APP_SECRET:-}
+    UNIGO_GOOGLE_SHEETS_BASE: ${UNIGO_GOOGLE_SHEETS_BASE:-}
+    UNIGO_AUTO_VERIFY_DOMAINS: ${UNIGO_AUTO_VERIFY_DOMAINS:-0}
+    UNIGO_DISABLE_SIGNUPS: ${UNIGO_DISABLE_SIGNUPS:-0}
+    UNIGO_CLICK_DEDUP_SECS: ${UNIGO_CLICK_DEDUP_SECS:-0}
+    UNIGO_LINK_CACHE_SECS: ${UNIGO_LINK_CACHE_SECS:-300}
+    RUST_LOG: ${RUST_LOG:-unigo=info}
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/health"]
+    interval: 10s
+    timeout: 3s
+    start_period: 10s
+    retries: 6
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      unigo-1:
+        condition: service_healthy
+      unigo-2:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  unigo-1:
+    <<: *unigo-base
+    volumes:
+      - unigo-1-data:/data
+
+  unigo-2:
+    <<: *unigo-base
+    volumes:
+      - unigo-2-data:/data
+
+  # Shared libSQL server (sqld). Internal-only: do not publish 8080/5001.
+  # For a highly available data tier use Turso Cloud or a managed sqld
+  # primary/replica setup; UniGo instances are stateless and only need the URL.
+  sqld:
+    image: ghcr.io/tursodatabase/libsql-server:latest
+    restart: unless-stopped
+    environment:
+      SQLD_NODE: primary
+      SQLD_DB_PATH: /data/iku.db
+      SQLD_HTTP_LISTEN_ADDR: 0.0.0.0:8080
+      SQLD_GRPC_LISTEN_ADDR: 0.0.0.0:5001
+    volumes:
+      - sqld-data:/data
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080'"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    command: ["valkey-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - valkey-data:/data
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  unigo-1-data:
+  unigo-2-data:
+  sqld-data:
+  valkey-data:

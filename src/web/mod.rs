@@ -25,7 +25,7 @@ use tower_http::compression::CompressionLayer;
 
 use crate::config::Config;
 use crate::db::Db;
-use crate::geo::GeoReader;
+use crate::geoip::GeoIpBlocks;
 use crate::kv::Kv;
 use crate::templates::Assets;
 
@@ -35,7 +35,7 @@ pub struct AppState {
     pub kv: Arc<Kv>,
     pub env: Environment<'static>,
     pub http: reqwest::Client,
-    pub geoip: Option<GeoReader>,
+    pub geoip: Option<GeoIpBlocks>,
     pub resolver: hickory_resolver::TokioResolver,
     pub started_at: i64,
 }
@@ -63,10 +63,16 @@ pub fn router(state: SharedState) -> Router {
         .route("/account/groups/{id}/members/{user_id}/remove", post(groups::group_remove_member))
         // ── links ──
         .route("/{ws}/links", get(links::index).post(links::create))
+        .route("/{ws}/links/random-key", get(links::random_key_api))
         .route("/{ws}/links/new", get(links::new_modal))
         .route("/{ws}/links/edit", get(links::edit_modal))
         .route("/{ws}/links/export", get(links::export_csv))
-        .route("/{ws}/links/import", get(links::import_modal).post(links::import))
+        .route(
+            "/{ws}/links/import",
+            get(links::import_modal)
+                .post(links::import)
+                .layer(axum::extract::DefaultBodyLimit::max(12 * 1024 * 1024)),
+        )
         .route("/{ws}/links/{id}", post(links::update))
         .route("/{ws}/links/{id}/archive", post(links::archive))
         .route("/{ws}/links/{id}/delete", post(links::destroy))
@@ -164,6 +170,8 @@ async fn health(State(state): State<SharedState>) -> Response {
         "service": "unigo",
         "version": env!("CARGO_PKG_VERSION"),
         "database": if db_ok { "ok" } else { "error" },
+        "databaseEngine": "libsql",
+        "databaseMode": state.db.mode(),
         "cache": { "backend": kv.backend, "configured": kv.configured, "connected": kv.connected },
         "uptimeSeconds": (crate::util::now_ms() - state.started_at) / 1000,
     });

@@ -2,7 +2,7 @@
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use rusqlite::OptionalExtension;
+use crate::dbapi::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -42,7 +42,7 @@ pub async fn get_cached_link(state: &super::AppState, domain: &str, key: &str) -
         .with(|c| {
             c.query_row(
                 &format!("SELECT {LINK_COLUMNS} FROM links WHERE domain = ?1 AND key = ?2"),
-                rusqlite::params![domain, key],
+                crate::dbapi::params![domain, key],
                 Link::from_row,
             )
             .optional()
@@ -66,7 +66,7 @@ pub fn get_link_by_id(db: &crate::db::Db, ws_id: &str, id: &str) -> Option<Link>
     db.with(|c| {
         c.query_row(
             &format!("SELECT {LINK_COLUMNS} FROM links WHERE workspace_id = ?1 AND id = ?2"),
-            rusqlite::params![ws_id, id],
+            crate::dbapi::params![ws_id, id],
             Link::from_row,
         )
         .optional()
@@ -79,7 +79,7 @@ pub fn get_link_by_domain_key(db: &crate::db::Db, domain: &str, key: &str) -> Op
     db.with(|c| {
         c.query_row(
             &format!("SELECT {LINK_COLUMNS} FROM links WHERE domain = ?1 AND key = ?2"),
-            rusqlite::params![domain, key],
+            crate::dbapi::params![domain, key],
             Link::from_row,
         )
         .optional()
@@ -191,7 +191,7 @@ pub fn query_links(
     f: &LinkFilters,
 ) -> (Vec<LinkWithMeta>, i64) {
     let mut where_sql = String::from("l.workspace_id = ? AND l.archived = ?");
-    let mut params_vec: Vec<rusqlite::types::Value> = vec![ws_id.to_string().into(), (f.archived as i64).into()];
+    let mut params_vec: Vec<crate::dbapi::types::Value> = vec![ws_id.to_string().into(), (f.archived as i64).into()];
     if !f.domain.is_empty() {
         where_sql.push_str(" AND l.domain = ?");
         params_vec.push(f.domain.clone().into());
@@ -223,7 +223,7 @@ pub fn query_links(
         .with(|c| {
             c.query_row(
                 &format!("SELECT COUNT(*) FROM links l WHERE {where_sql}"),
-                rusqlite::params_from_iter(params_vec.iter()),
+                crate::dbapi::params_from_iter(params_vec.iter()),
                 |r| r.get(0),
             )
         })
@@ -240,10 +240,10 @@ pub fn query_links(
             );
             // Note: folder_name is also a selected column in `l.*`? No: `l.*` has no folder_name column.
             let mut stmt = c.prepare(&sql)?;
-            let mut all: Vec<rusqlite::types::Value> = params_vec.clone();
+            let mut all: Vec<crate::dbapi::types::Value> = params_vec.clone();
             all.push(PER_PAGE.into());
             all.push(offset.into());
-            let mapped = stmt.query_map(rusqlite::params_from_iter(all.iter()), |row| {
+            let mapped = stmt.query_map(crate::dbapi::params_from_iter(all.iter()), |row| {
                 let link = Link::from_row(row)?;
                 let folder_name: Option<String> = row.get("folder_name_extra").ok().flatten();
                 Ok((link, folder_name))
@@ -278,7 +278,7 @@ pub fn query_links(
              WHERE workspace_id = ?1 AND timestamp >= ?2 GROUP BY link_id, day",
         )?;
         let from_day = spark_from / day_ms;
-        let iter = stmt.query_map(rusqlite::params![ws_id, spark_from], |r| {
+        let iter = stmt.query_map(crate::dbapi::params![ws_id, spark_from], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))
         })?;
         for (link_id, day, count) in iter.flatten() {
@@ -619,7 +619,7 @@ pub fn resolve_tags(
         db.with(|c| {
             c.execute(
                 "INSERT INTO tags (id, workspace_id, name, color, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?5)",
-                rusqlite::params![id, ws_id, name, color, now],
+                crate::dbapi::params![id, ws_id, name, color, now],
             )
         })
         .map_err(|e| format!("Could not create tag: {e}"))?;
@@ -650,6 +650,31 @@ fn check_len(label: &str, v: &Option<String>, max: usize, errors: &mut Vec<Strin
             errors.push(format!("{label} must be {max} characters or fewer."));
         }
     }
+}
+
+/// Generate a key that is unique on `domain`, following a workspace key rule.
+pub fn generate_unique_key(
+    state: &super::AppState,
+    domain: &str,
+    rule: Option<&str>,
+) -> String {
+    for _ in 0..40 {
+        let candidate = generate_key_with_rule(rule);
+        if normalize_key(&candidate).is_err() {
+            continue;
+        }
+        if get_link_by_domain_key(&state.db, domain, &candidate).is_none() {
+            return candidate;
+        }
+    }
+    // Extremely unlikely fallback: plenty of default random keys.
+    for _ in 0..200 {
+        let candidate = random_key();
+        if get_link_by_domain_key(&state.db, domain, &candidate).is_none() {
+            return candidate;
+        }
+    }
+    random_key()
 }
 
 pub fn create_link(
@@ -716,15 +741,9 @@ fn validate_and_save(
         },
         None => {
             if is_create {
-                // Generate a unique random key.
-                for _ in 0..20 {
-                    let candidate = random_key();
-                    let taken = get_link_by_domain_key(&state.db, &domain, &candidate).is_some();
-                    if !taken {
-                        key = candidate;
-                        break;
-                    }
-                }
+                // Generate a unique key following the workspace's random key rule.
+                let rule = crate::db::workspace_key_rule(&state.db, &ws.id);
+                key = generate_unique_key(state, &domain, rule.as_deref());
             } else {
                 key = existing.map(|l| l.key.clone()).unwrap_or_default();
             }
@@ -761,7 +780,7 @@ fn validate_and_save(
                 .with(|c| {
                     c.query_row(
                         "SELECT id FROM links WHERE domain = ?1 AND key = ?2",
-                        rusqlite::params![domain, key],
+                        crate::dbapi::params![domain, key],
                         |r| r.get::<_, String>(0),
                     )
                     .optional()
@@ -894,7 +913,7 @@ fn validate_and_save(
             .with(|c| {
                 c.query_row(
                     "SELECT COUNT(*) FROM folders WHERE id = ?1 AND workspace_id = ?2",
-                    rusqlite::params![fid, ws.id],
+                    crate::dbapi::params![fid, ws.id],
                     |r| r.get::<_, i64>(0),
                 )
             })
@@ -991,7 +1010,7 @@ fn validate_and_save(
         for tid in &tag_ids {
             tx.execute(
                 "INSERT OR IGNORE INTO link_tags (link_id, tag_id) VALUES (?1, ?2)",
-                rusqlite::params![link.id, tid],
+                crate::dbapi::params![link.id, tid],
             )?;
         }
         Ok(())
@@ -1004,7 +1023,7 @@ fn validate_and_save(
     Ok((link, tag_ids))
 }
 
-fn insert_link_row(tx: &rusqlite::Transaction, l: &Link) -> rusqlite::Result<()> {
+fn insert_link_row(tx: &crate::dbapi::Transaction, l: &Link) -> crate::dbapi::Result<()> {
     tx.execute(
         "INSERT INTO links (
             id, workspace_id, domain, key, url, title, description, image, video,
@@ -1013,7 +1032,7 @@ fn insert_link_row(tx: &rusqlite::Transaction, l: &Link) -> rusqlite::Result<()>
             ios, android, geo, utm_source, utm_medium, utm_campaign, utm_term, utm_content,
             ref_param, comments, folder_id, created_by, created_at, updated_at
         ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36,?37)",
-        rusqlite::params![
+        crate::dbapi::params![
             l.id, l.workspace_id, l.domain, l.key, l.url, l.title, l.description, l.image, l.video,
             l.proxy as i64, l.rewrite as i64, l.archived as i64, l.expires_at, l.expired_url, l.password_hash, l.max_clicks,
             l.clicks, l.leads, l.sales, l.sale_amount, l.last_clicked_at, l.track_conversion as i64, l.do_index as i64,
@@ -1024,7 +1043,7 @@ fn insert_link_row(tx: &rusqlite::Transaction, l: &Link) -> rusqlite::Result<()>
     Ok(())
 }
 
-fn update_link_row(tx: &rusqlite::Transaction, l: &Link) -> rusqlite::Result<()> {
+fn update_link_row(tx: &crate::dbapi::Transaction, l: &Link) -> crate::dbapi::Result<()> {
     tx.execute(
         "UPDATE links SET domain=?2, key=?3, url=?4, title=?5, description=?6, image=?7, video=?8,
             proxy=?9, rewrite=?10, expires_at=?11, expired_url=?12, password_hash=?13, max_clicks=?14,
@@ -1032,7 +1051,7 @@ fn update_link_row(tx: &rusqlite::Transaction, l: &Link) -> rusqlite::Result<()>
             utm_medium=?21, utm_campaign=?22, utm_term=?23, utm_content=?24, ref_param=?25, comments=?26,
             folder_id=?27, updated_at=?28
          WHERE id=?1 AND workspace_id=?29",
-        rusqlite::params![
+        crate::dbapi::params![
             l.id, l.domain, l.key, l.url, l.title, l.description, l.image, l.video,
             l.proxy as i64, l.rewrite as i64, l.expires_at, l.expired_url, l.password_hash, l.max_clicks,
             l.track_conversion as i64, l.do_index as i64, l.ios, l.android, l.geo, l.utm_source,
@@ -1157,6 +1176,7 @@ async fn builder_context(
         "utm_templates": workspace_utm_templates(&state.db, &cx.ws.id),
         "ws": cx.ws,
         "scheme": scheme,
+        "key_rule": crate::db::workspace_key_rule(&state.db, &cx.ws.id).unwrap_or_default(),
     })
 }
 
@@ -1173,9 +1193,11 @@ pub async fn new_modal(
     } else {
         domains.first().cloned().unwrap_or_else(|| state.config.default_domain.clone())
     };
+    let key_rule = crate::db::workspace_key_rule(&state.db, &cx.ws.id);
+    let initial_key = generate_unique_key(&state, &default_domain, key_rule.as_deref());
     let mut vals = BuilderValues {
         domain: default_domain,
-        key: random_key(),
+        key: initial_key,
         mode: "create".into(),
         ..Default::default()
     };
@@ -1187,14 +1209,8 @@ pub async fn new_modal(
             v.id = None;
             v.password = String::new();
             v.has_password = false;
-            // Give the duplicate a fresh random key.
-            loop {
-                let k = random_key();
-                if get_link_by_domain_key(&state.db, &v.domain, &k).is_none() {
-                    v.key = k;
-                    break;
-                }
-            }
+            // Give the duplicate a fresh random key following the workspace rule.
+            v.key = generate_unique_key(&state, &v.domain, key_rule.as_deref());
             vals = v;
         }
     } else if let Some(url) = q_get(&q, "url") {
@@ -1204,6 +1220,32 @@ pub async fn new_modal(
     }
     let ctx = builder_context(&state, &cx, &headers, vals, vec![]).await;
     render_partial(&state, "links/builder.html", ctx)
+}
+
+/// GET /{ws}/links/random-key — generate a unique key honoring the workspace rule.
+pub async fn random_key_api(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+    Path(slug): Path<String>,
+    Query(q): Query<QueryMap>,
+) -> AppResult<Response> {
+    let cx = require_ws(&state, &headers, &slug, &format!("/{slug}/links"))?;
+    let domains = allowed_domains_for_ws(&state, &cx.ws.id);
+    let domain = q_get(&q, "domain")
+        .map(|d| d.trim().to_ascii_lowercase())
+        .filter(|d| domains.iter().any(|x| x.eq_ignore_ascii_case(d)))
+        .unwrap_or_else(|| cx.ws.primary_domain.clone());
+    let rule = crate::db::workspace_key_rule(&state.db, &cx.ws.id);
+    let key = generate_unique_key(&state, &domain, rule.as_deref());
+    Ok((
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "application/json"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        serde_json::json!({ "key": key, "rule": rule.unwrap_or_default() }).to_string(),
+    )
+        .into_response())
 }
 
 pub async fn edit_modal(
@@ -1304,7 +1346,7 @@ pub async fn archive(
     state.db.with(|c| {
         c.execute(
             "UPDATE links SET archived = ?1, updated_at = ?2 WHERE id = ?3",
-            rusqlite::params![now_archived as i64, now_ms(), link.id],
+            crate::dbapi::params![now_archived as i64, now_ms(), link.id],
         )
     })?;
     if let Some(mut updated) = get_link_by_id(&state.db, &cx.ws.id, &id) {
@@ -1332,7 +1374,7 @@ pub async fn destroy(
     let payload = link_event_payload(&state.db, &link);
     state
         .db
-        .with(|c| c.execute("DELETE FROM links WHERE id = ?1 AND workspace_id = ?2", rusqlite::params![id, cx.ws.id]))?;
+        .with(|c| c.execute("DELETE FROM links WHERE id = ?1 AND workspace_id = ?2", crate::dbapi::params![id, cx.ws.id]))?;
     invalidate_link_cache(&state, &link.domain, &link.key).await;
     crate::services::webhooks::spawn_dispatch(&state, &cx.ws.id, "link.deleted", payload);
     if headers.contains_key("hx-request") {
@@ -1432,85 +1474,192 @@ pub async fn import_modal(
     Path(slug): Path<String>,
 ) -> AppResult<Response> {
     let cx = require_ws(&state, &headers, &slug, &format!("/{slug}/links"))?;
-    let _ = cx;
     render_partial(
         &state,
         "links/import.html",
-        json!({ "csv": "", "errors": [], "result": null, "ws": cx.ws }),
+        json!({ "csv": "", "sheet_url": "", "tab": "csv", "errors": [], "result": null, "ws": cx.ws }),
     )
+}
+
+fn import_source_tab(source: &str) -> &'static str {
+    match source {
+        "file" => "file",
+        "google_sheet" => "sheet",
+        _ => "csv",
+    }
 }
 
 pub async fn import(
     State(state): State<SharedState>,
     headers: HeaderMap,
     Path(slug): Path<String>,
-    form: FormData,
+    req: axum::extract::Request,
 ) -> AppResult<Response> {
+    use axum::extract::{FromRequest, Multipart};
+    use crate::services::importer::{self, MAX_IMPORT_BYTES};
+
     let cx = require_ws(&state, &headers, &slug, &format!("/{slug}/links"))?;
-    let csv_text = form.str("csv");
     let mut errors: Vec<String> = Vec::new();
+    let mut source = String::new();
+    let mut csv_text = String::new();
+    let mut sheet_url = String::new();
+    let mut file_name = String::new();
+    let mut file_bytes: Option<Vec<u8>> = None;
+
+    let content_type = req
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if content_type.starts_with("multipart/form-data") {
+        match Multipart::from_request(req, &state).await {
+            Ok(mut multipart) => loop {
+                match multipart.next_field().await {
+                    Ok(Some(field)) => {
+                        let name = field.name().unwrap_or("").to_string();
+                        let fname = field.file_name().unwrap_or("").to_string();
+                        match name.as_str() {
+                            "file" => {
+                                file_name = fname;
+                                match field.bytes().await {
+                                    Ok(data) => {
+                                        if data.len() > MAX_IMPORT_BYTES {
+                                            errors.push(format!(
+                                                "The uploaded file is larger than {} MB.",
+                                                MAX_IMPORT_BYTES / (1024 * 1024)
+                                            ));
+                                        } else {
+                                            file_bytes = Some(data.to_vec());
+                                        }
+                                    }
+                                    Err(_) => errors.push("Could not read the uploaded file.".into()),
+                                }
+                            }
+                            "csv" => csv_text = field.text().await.unwrap_or_default(),
+                            "sheet_url" => sheet_url = field.text().await.unwrap_or_default(),
+                            "source" => source = field.text().await.unwrap_or_default(),
+                            _ => {}
+                        }
+                    }
+                    Ok(None) => break,
+                    Err(_) => {
+                        errors.push("Could not read the upload. The file may be too large (limit 12 MB).".into());
+                        break;
+                    }
+                }
+            },
+            Err(_) => errors.push("Could not read the uploaded form.".into()),
+        }
+    } else {
+        match axum::body::to_bytes(req.into_body(), 1024 * 1024 * 2).await {
+            Ok(bytes) => {
+                let pairs: Vec<(String, String)> = url::form_urlencoded::parse(&bytes)
+                    .map(|(k, v)| (k.into_owned(), v.into_owned()))
+                    .collect();
+                let form = FormData::from_pairs(pairs);
+                source = form.str("source");
+                csv_text = form.str("csv");
+                sheet_url = form.str("sheet_url");
+            }
+            Err(_) => errors.push("The import request was too large.".into()),
+        }
+    }
+    source = source.trim().to_ascii_lowercase();
+    if source.is_empty() {
+        source = if file_bytes.is_some() || !file_name.is_empty() {
+            "file".into()
+        } else {
+            "csv".into()
+        };
+    }
+    let tab = import_source_tab(&source);
+
+    let mut parsed: Vec<importer::ParsedRow> = Vec::new();
+    if errors.is_empty() {
+        match source.as_str() {
+            "csv" => {
+                if csv_text.trim().is_empty() {
+                    errors.push("Paste some CSV rows first.".into());
+                } else {
+                    match importer::parse_csv(&csv_text) {
+                        Ok(rows) => parsed = rows,
+                        Err(e) => errors.push(e),
+                    }
+                }
+            }
+            "file" => match file_bytes {
+                Some(bytes) if !bytes.is_empty() => {
+                    let ext = file_name
+                        .rsplit('.')
+                        .next()
+                        .unwrap_or("")
+                        .to_ascii_lowercase();
+                    if ext == "csv" {
+                        let text = String::from_utf8_lossy(&bytes).to_string();
+                        match importer::parse_csv(&text) {
+                            Ok(rows) => parsed = rows,
+                            Err(e) => errors.push(e),
+                        }
+                    } else {
+                        match importer::parse_excel(&bytes) {
+                            Ok(rows) => parsed = rows,
+                            Err(e) => errors.push(e),
+                        }
+                    }
+                }
+                _ => errors.push("Choose a CSV or Excel file (.csv, .xlsx, .xls, .xlsb, .ods) to upload.".into()),
+            },
+            "google_sheet" => {
+                match importer::fetch_google_sheet_csv(&state.http, &state.config.google_sheets_base, &sheet_url).await {
+                    Ok(text) => match importer::parse_csv(&text) {
+                        Ok(rows) => parsed = rows,
+                        Err(e) => errors.push(e),
+                    },
+                    Err(e) => errors.push(e),
+                }
+            }
+            _ => errors.push("Unknown import source.".into()),
+        }
+    }
+
     let mut created = 0usize;
     let mut skipped = 0usize;
-
-    if csv_text.trim().is_empty() {
-        errors.push("Paste some CSV rows first.".into());
-    } else {
-        let mut rdr = csv::ReaderBuilder::new()
-            .flexible(true)
-            .trim(csv::Trim::All)
-            .from_reader(csv_text.as_bytes());
-        let headers_row = rdr.headers().cloned().unwrap_or_default();
-        let lower_headers: Vec<String> = headers_row.iter().map(|h| h.to_ascii_lowercase()).collect();
-        if !lower_headers.iter().any(|h| h == "url") {
-            errors.push("The first row must be a CSV header that includes a \"url\" column.".into());
-        } else {
-            for (i, record) in rdr.records().enumerate() {
-                let Ok(rec) = record else {
+    if !parsed.is_empty() {
+        // Resolve folder names once for the whole batch.
+        let folders = workspace_folders(&state.db, &cx.ws.id);
+        for pr in parsed {
+            let line = pr.line;
+            let row = pr.row;
+            if row.url.trim().is_empty() {
+                skipped += 1;
+                errors.push(format!("Row {line}: missing url"));
+                continue;
+            }
+            let folder_id = row.folder.as_deref().and_then(|name| {
+                folders
+                    .iter()
+                    .find(|f| f.name.eq_ignore_ascii_case(name))
+                    .map(|f| f.id.clone())
+            });
+            let draft = LinkDraft {
+                domain: row.domain,
+                key: row.key,
+                url: row.url,
+                title: row.title,
+                description: row.description,
+                folder_id,
+                new_tags: row.tags,
+                ..Default::default()
+            };
+            match create_link(&state, &cx.ws, &cx.user.id, draft) {
+                Ok(link) => {
+                    invalidate_link_cache(&state, &link.domain, &link.key).await;
+                    created += 1;
+                }
+                Err(errs) => {
                     skipped += 1;
-                    continue;
-                };
-                let get = |name: &str| -> Option<String> {
-                    lower_headers
-                        .iter()
-                        .position(|h| h == name)
-                        .and_then(|idx| rec.get(idx))
-                        .map(|s| s.trim().to_string())
-                        .filter(|s| !s.is_empty())
-                };
-                let Some(url) = get("url") else {
-                    skipped += 1;
-                    errors.push(format!("Row {}: missing url", i + 2));
-                    continue;
-                };
-                let tags: Vec<String> = get("tags")
-                    .map(|t| t.split([';', ',']).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect())
-                    .unwrap_or_default();
-                // Resolve folder by name (create if missing? only use existing).
-                let folder_id = get("folder").and_then(|name| {
-                    workspace_folders(&state.db, &cx.ws.id)
-                        .into_iter()
-                        .find(|f| f.name.eq_ignore_ascii_case(&name))
-                        .map(|f| f.id)
-                });
-                let draft = LinkDraft {
-                    domain: get("domain"),
-                    key: get("key"),
-                    url,
-                    title: get("title"),
-                    description: get("description"),
-                    folder_id,
-                    new_tags: tags,
-                    ..Default::default()
-                };
-                match create_link(&state, &cx.ws, &cx.user.id, draft) {
-                    Ok(link) => {
-                        invalidate_link_cache(&state, &link.domain, &link.key).await;
-                        created += 1;
-                    }
-                    Err(errs) => {
-                        skipped += 1;
-                        errors.push(format!("Row {}: {}", i + 2, errs.join(" ")));
-                    }
+                    errors.push(format!("Row {line}: {}", errs.join(" ")));
                 }
             }
         }
@@ -1521,6 +1670,8 @@ pub async fn import(
     }
     let ctx = json!({
         "csv": csv_text,
+        "sheet_url": sheet_url,
+        "tab": tab,
         "errors": errors,
         "result": { "created": created, "skipped": skipped },
         "ws": cx.ws,

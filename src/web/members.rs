@@ -2,7 +2,7 @@
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
-use rusqlite::OptionalExtension;
+use crate::dbapi::OptionalExtension;
 use serde_json::json;
 
 use crate::models::{Invite, Member, Role};
@@ -49,7 +49,7 @@ pub fn workspace_invites(state: &SharedState, ws_id: &str) -> Vec<Invite> {
                  WHERE workspace_id = ?1 AND accepted_at IS NULL AND (expires_at IS NULL OR expires_at > ?2)
                  ORDER BY created_at DESC",
             )?;
-            let rows = stmt.query_map(rusqlite::params![ws_id, now], |r| {
+            let rows = stmt.query_map(crate::dbapi::params![ws_id, now], |r| {
                 Ok(Invite {
                     id: r.get("id")?,
                     workspace_id: r.get("workspace_id")?,
@@ -131,7 +131,7 @@ pub async fn invite_create(
         c.execute(
             "INSERT INTO workspace_invites (id, workspace_id, code, email, role, created_by, created_at, expires_at)
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
-            rusqlite::params![id, cx.ws.id, code, email, role.as_str(), cx.user.id, now, expires_at],
+            crate::dbapi::params![id, cx.ws.id, code, email, role.as_str(), cx.user.id, now, expires_at],
         )
     })?;
     Ok(respond(&headers, &slug, "success", "Invite link created — copy it and share it with your teammate."))
@@ -147,7 +147,7 @@ pub async fn invite_revoke(
     state.db.with(|c| {
         c.execute(
             "DELETE FROM workspace_invites WHERE id = ?1 AND workspace_id = ?2",
-            rusqlite::params![id, cx.ws.id],
+            crate::dbapi::params![id, cx.ws.id],
         )
     })?;
     Ok(respond(&headers, &slug, "success", "Invite revoked."))
@@ -171,7 +171,7 @@ pub async fn member_role(
         .with(|c| {
             c.query_row(
                 "SELECT role, via_group_id FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2",
-                rusqlite::params![cx.ws.id, user_id],
+                crate::dbapi::params![cx.ws.id, user_id],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()
@@ -189,7 +189,7 @@ pub async fn member_role(
             state.db.with(|c| {
                 c.execute(
                     "UPDATE workspace_members SET role = ?1, via_group_id = NULL WHERE workspace_id = ?2 AND user_id = ?3",
-                    rusqlite::params![role.as_str(), cx.ws.id, user_id],
+                    crate::dbapi::params![role.as_str(), cx.ws.id, user_id],
                 )
             })?;
             let msg = if via_group.is_some() {
@@ -216,7 +216,7 @@ pub async fn member_remove(
                 "SELECT m.role, g.name FROM workspace_members m
                  LEFT JOIN user_groups g ON g.id = m.via_group_id
                  WHERE m.workspace_id = ?1 AND m.user_id = ?2",
-                rusqlite::params![cx.ws.id, user_id],
+                crate::dbapi::params![cx.ws.id, user_id],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()
@@ -245,7 +245,7 @@ pub async fn member_remove(
     state.db.with(|c| {
         c.execute(
             "DELETE FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2",
-            rusqlite::params![cx.ws.id, user_id],
+            crate::dbapi::params![cx.ws.id, user_id],
         )
     })?;
     Ok(respond(&headers, &slug, "success", "Member removed from the workspace."))

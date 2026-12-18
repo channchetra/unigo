@@ -4,7 +4,7 @@ use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use rusqlite::OptionalExtension;
+use crate::dbapi::OptionalExtension;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 
@@ -119,7 +119,7 @@ fn authenticate(state: &SharedState, headers: &HeaderMap) -> Result<ApiAuth, Res
     let _ = state.db.with(|c| {
         c.execute(
             "UPDATE tokens SET last_used_at = ?1 WHERE id = ?2",
-            rusqlite::params![now_ms(), token_id],
+            crate::dbapi::params![now_ms(), token_id],
         )
     });
     let scopes = scopes_raw.split_whitespace().map(|s| s.to_string()).collect();
@@ -595,7 +595,7 @@ pub async fn v1_delete_link(
     let payload = link_event_payload(&state.db, &existing);
     if let Err(e) = state
         .db
-        .with(|c| c.execute("DELETE FROM links WHERE id = ?1 AND workspace_id = ?2", rusqlite::params![id, auth.workspace.id]))
+        .with(|c| c.execute("DELETE FROM links WHERE id = ?1 AND workspace_id = ?2", crate::dbapi::params![id, auth.workspace.id]))
     {
         return api_error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error", &format!("Database error: {e}"), None);
     }
@@ -675,7 +675,7 @@ pub async fn v1_create_domain(
         c.execute(
             "INSERT INTO domains (id, workspace_id, slug, verified, verification_token, created_at, updated_at)
              VALUES (?1,?2,?3,?4,?5,?6,?6)",
-            rusqlite::params![id, auth.workspace.id, domain_name, verified as i64, token, now],
+            crate::dbapi::params![id, auth.workspace.id, domain_name, verified as i64, token, now],
         )
     }) {
         return api_error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error", &format!("Database error: {e}"), None);

@@ -9,7 +9,7 @@
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
-use rusqlite::{OptionalExtension, Transaction};
+use crate::dbapi::{OptionalExtension, Transaction};
 use serde_json::json;
 
 use crate::models::{GroupMember, GroupWorkspace, UserGroup, WorkspaceGroupGrant};
@@ -27,11 +27,11 @@ fn reconcile_membership_after_group_loss(
     workspace_id: &str,
     user_id: &str,
     lost_group_id: &str,
-) -> rusqlite::Result<()> {
+) -> crate::dbapi::Result<()> {
     let row: Option<Option<String>> = tx
         .query_row(
             "SELECT via_group_id FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2",
-            rusqlite::params![workspace_id, user_id],
+            crate::dbapi::params![workspace_id, user_id],
             |r| r.get(0),
         )
         .optional()?;
@@ -47,7 +47,7 @@ fn reconcile_membership_after_group_loss(
              JOIN user_group_members ugm ON ugm.group_id = wg.group_id
              WHERE wg.workspace_id = ?1 AND ugm.user_id = ?2 AND wg.group_id != ?3
              ORDER BY wg.created_at ASC LIMIT 1",
-            rusqlite::params![workspace_id, user_id, lost_group_id],
+            crate::dbapi::params![workspace_id, user_id, lost_group_id],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()?;
@@ -55,13 +55,13 @@ fn reconcile_membership_after_group_loss(
         Some((group_id, role)) => {
             tx.execute(
                 "UPDATE workspace_members SET role = ?1, via_group_id = ?2 WHERE workspace_id = ?3 AND user_id = ?4",
-                rusqlite::params![role, group_id, workspace_id, user_id],
+                crate::dbapi::params![role, group_id, workspace_id, user_id],
             )?;
         }
         None => {
             tx.execute(
                 "DELETE FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2",
-                rusqlite::params![workspace_id, user_id],
+                crate::dbapi::params![workspace_id, user_id],
             )?;
         }
     }
@@ -69,30 +69,30 @@ fn reconcile_membership_after_group_loss(
 }
 
 /// Add a user to a group and grant them access to workspaces the group can access.
-fn add_member_to_group(state: &SharedState, group_id: &str, user_id: &str) -> rusqlite::Result<usize> {
+fn add_member_to_group(state: &SharedState, group_id: &str, user_id: &str) -> crate::dbapi::Result<usize> {
     state.db.tx(|tx| {
         tx.execute(
             "INSERT OR IGNORE INTO user_group_members (group_id, user_id, created_at) VALUES (?1, ?2, ?3)",
-            rusqlite::params![group_id, user_id, now_ms()],
+            crate::dbapi::params![group_id, user_id, now_ms()],
         )?;
         let grants: Vec<(String, String)> = {
             let mut stmt = tx.prepare(
                 "SELECT workspace_id, role FROM workspace_groups WHERE group_id = ?1 ORDER BY created_at ASC",
             )?;
             let rows = stmt.query_map([group_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
-            rows.collect::<rusqlite::Result<Vec<_>>>()?
+            rows.collect::<crate::dbapi::Result<Vec<_>>>()?
         };
         let now = now_ms();
         for (workspace_id, role) in &grants {
             let exists: i64 = tx.query_row(
                 "SELECT COUNT(*) FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2",
-                rusqlite::params![workspace_id, user_id],
+                crate::dbapi::params![workspace_id, user_id],
                 |r| r.get(0),
             )?;
             if exists == 0 {
                 tx.execute(
                     "INSERT INTO workspace_members (workspace_id, user_id, role, created_at, via_group_id) VALUES (?1, ?2, ?3, ?4, ?5)",
-                    rusqlite::params![workspace_id, user_id, role, now, group_id],
+                    crate::dbapi::params![workspace_id, user_id, role, now, group_id],
                 )?;
             }
         }
@@ -100,16 +100,16 @@ fn add_member_to_group(state: &SharedState, group_id: &str, user_id: &str) -> ru
     })
 }
 
-fn remove_member_from_group(state: &SharedState, group_id: &str, user_id: &str) -> rusqlite::Result<()> {
+fn remove_member_from_group(state: &SharedState, group_id: &str, user_id: &str) -> crate::dbapi::Result<()> {
     state.db.tx(|tx| {
         tx.execute(
             "DELETE FROM user_group_members WHERE group_id = ?1 AND user_id = ?2",
-            rusqlite::params![group_id, user_id],
+            crate::dbapi::params![group_id, user_id],
         )?;
         let workspaces: Vec<String> = {
             let mut stmt = tx.prepare("SELECT workspace_id FROM workspace_groups WHERE group_id = ?1")?;
             let rows = stmt.query_map([group_id], |r| r.get::<_, String>(0))?;
-            rows.collect::<rusqlite::Result<Vec<_>>>()?
+            rows.collect::<crate::dbapi::Result<Vec<_>>>()?
         };
         for ws_id in &workspaces {
             reconcile_membership_after_group_loss(tx, ws_id, user_id, group_id)?;
@@ -123,29 +123,29 @@ fn grant_group_to_workspace(
     workspace_id: &str,
     group_id: &str,
     role: &str,
-) -> rusqlite::Result<usize> {
+) -> crate::dbapi::Result<usize> {
     state.db.tx(|tx| {
         let now = now_ms();
         tx.execute(
             "INSERT INTO workspace_groups (workspace_id, group_id, role, created_at) VALUES (?1, ?2, ?3, ?4)",
-            rusqlite::params![workspace_id, group_id, role, now],
+            crate::dbapi::params![workspace_id, group_id, role, now],
         )?;
         let members: Vec<String> = {
             let mut stmt = tx.prepare("SELECT user_id FROM user_group_members WHERE group_id = ?1")?;
             let rows = stmt.query_map([group_id], |r| r.get::<_, String>(0))?;
-            rows.collect::<rusqlite::Result<Vec<_>>>()?
+            rows.collect::<crate::dbapi::Result<Vec<_>>>()?
         };
         let mut added = 0usize;
         for user_id in &members {
             let exists: i64 = tx.query_row(
                 "SELECT COUNT(*) FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2",
-                rusqlite::params![workspace_id, user_id],
+                crate::dbapi::params![workspace_id, user_id],
                 |r| r.get(0),
             )?;
             if exists == 0 {
                 tx.execute(
                     "INSERT INTO workspace_members (workspace_id, user_id, role, created_at, via_group_id) VALUES (?1, ?2, ?3, ?4, ?5)",
-                    rusqlite::params![workspace_id, user_id, role, now, group_id],
+                    crate::dbapi::params![workspace_id, user_id, role, now, group_id],
                 )?;
                 added += 1;
             }
@@ -154,18 +154,18 @@ fn grant_group_to_workspace(
     })
 }
 
-fn revoke_group_from_workspace(state: &SharedState, workspace_id: &str, group_id: &str) -> rusqlite::Result<()> {
+fn revoke_group_from_workspace(state: &SharedState, workspace_id: &str, group_id: &str) -> crate::dbapi::Result<()> {
     state.db.tx(|tx| {
         tx.execute(
             "DELETE FROM workspace_groups WHERE workspace_id = ?1 AND group_id = ?2",
-            rusqlite::params![workspace_id, group_id],
+            crate::dbapi::params![workspace_id, group_id],
         )?;
         let users: Vec<String> = {
             let mut stmt = tx.prepare(
                 "SELECT user_id FROM workspace_members WHERE workspace_id = ?1 AND via_group_id = ?2",
             )?;
-            let rows = stmt.query_map(rusqlite::params![workspace_id, group_id], |r| r.get::<_, String>(0))?;
-            rows.collect::<rusqlite::Result<Vec<_>>>()?
+            let rows = stmt.query_map(crate::dbapi::params![workspace_id, group_id], |r| r.get::<_, String>(0))?;
+            rows.collect::<crate::dbapi::Result<Vec<_>>>()?
         };
         for user_id in &users {
             reconcile_membership_after_group_loss(tx, workspace_id, user_id, group_id)?;
@@ -174,17 +174,17 @@ fn revoke_group_from_workspace(state: &SharedState, workspace_id: &str, group_id
     })
 }
 
-fn delete_group_reconcile(state: &SharedState, group_id: &str) -> rusqlite::Result<()> {
+fn delete_group_reconcile(state: &SharedState, group_id: &str) -> crate::dbapi::Result<()> {
     state.db.tx(|tx| {
         let grants: Vec<String> = {
             let mut stmt = tx.prepare("SELECT workspace_id FROM workspace_groups WHERE group_id = ?1")?;
             let rows = stmt.query_map([group_id], |r| r.get::<_, String>(0))?;
-            rows.collect::<rusqlite::Result<Vec<_>>>()?
+            rows.collect::<crate::dbapi::Result<Vec<_>>>()?
         };
         let members: Vec<String> = {
             let mut stmt = tx.prepare("SELECT user_id FROM user_group_members WHERE group_id = ?1")?;
             let rows = stmt.query_map([group_id], |r| r.get::<_, String>(0))?;
-            rows.collect::<rusqlite::Result<Vec<_>>>()?
+            rows.collect::<crate::dbapi::Result<Vec<_>>>()?
         };
         for ws_id in &grants {
             for user_id in &members {
@@ -406,7 +406,7 @@ pub async fn group_create(
     state.db.with(|c| {
         c.execute(
             "INSERT INTO user_groups (id, owner_user_id, name, description, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?5)",
-            rusqlite::params![id, user.id, name, description, now],
+            crate::dbapi::params![id, user.id, name, description, now],
         )
     })?;
     Ok(group_respond(&headers, "success", "Group created. Add members, then grant it access from a workspace's Members settings."))
@@ -449,7 +449,7 @@ pub async fn group_update(
     state.db.with(|c| {
         c.execute(
             "UPDATE user_groups SET name = ?1, description = ?2, updated_at = ?3 WHERE id = ?4 AND owner_user_id = ?5",
-            rusqlite::params![name, description, now_ms(), id, user.id],
+            crate::dbapi::params![name, description, now_ms(), id, user.id],
         )
     })?;
     Ok(group_respond(&headers, "success", "Group updated."))
@@ -579,7 +579,7 @@ pub async fn workspace_group_grant(
         .with(|c| {
             c.query_row(
                 "SELECT COUNT(*) FROM workspace_groups WHERE workspace_id = ?1 AND group_id = ?2",
-                rusqlite::params![cx.ws.id, group_id],
+                crate::dbapi::params![cx.ws.id, group_id],
                 |r| r.get::<_, i64>(0),
             )
         })
@@ -620,7 +620,7 @@ pub async fn workspace_group_revoke(
             c.query_row(
                 "SELECT g.name, g.owner_user_id FROM workspace_groups wg JOIN user_groups g ON g.id = wg.group_id
                  WHERE wg.workspace_id = ?1 AND wg.group_id = ?2",
-                rusqlite::params![cx.ws.id, group_id],
+                crate::dbapi::params![cx.ws.id, group_id],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()

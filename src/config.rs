@@ -9,12 +9,26 @@ pub struct Config {
     pub data_dir: PathBuf,
     /// The default short domain (host[:port]) used for links.
     pub default_domain: String,
+    /// libSQL connection target. Empty/`file:` = embedded local database file;
+    /// `http(s)://` / `libsql://` = remote sqld/Turso. Defaults to
+    /// `{data_dir}/unigo.db`.
+    pub database_url: Option<String>,
+    /// Auth token for remote libSQL / Turso.
+    pub database_auth_token: Option<String>,
+    /// Optional path for an embedded replica of a remote libSQL database.
+    /// When set together with a remote `database_url`, UniGo uses
+    /// `Builder::new_remote_replica` (local reads, remote writes, periodic sync).
+    pub database_replica_path: Option<PathBuf>,
+    /// Embedded replica sync interval in seconds (0 = only initial sync).
+    pub database_sync_secs: u64,
+    /// Base URL used to fetch Google Sheets CSV exports (override for proxies/tests).
+    pub google_sheets_base: String,
     /// Optional Valkey / Redis-compatible connection string.
     pub valkey_url: Option<String>,
     /// Explicit app secret. If unset a random one is generated and persisted in SQLite.
     pub app_secret: Option<String>,
-    /// Optional path to a MaxMind GeoLite2/GeoIP2 City .mmdb database.
-    pub geoip_db: Option<PathBuf>,
+    /// Optional path to a compiled ipverse GeoIP block index (ipverse.bin).
+    pub geoip_file: Option<PathBuf>,
     /// Skip DNS verification for custom domains (useful for local / private setups).
     pub auto_verify_domains: bool,
     /// Public base URL override (e.g. https://app.example.com). Derived from request if unset.
@@ -49,6 +63,28 @@ impl Config {
             .or_else(|| default_domain.strip_prefix("http://"))
             .unwrap_or(&default_domain)
             .to_string();
+        let database_url = env::var("UNIGO_DATABASE_URL")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let database_auth_token = env::var("UNIGO_DATABASE_AUTH_TOKEN")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let database_replica_path = env::var("UNIGO_DATABASE_REPLICA_PATH")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from);
+        let database_sync_secs = env::var("UNIGO_DATABASE_SYNC_SECS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(30);
+        let google_sheets_base = env::var("UNIGO_GOOGLE_SHEETS_BASE")
+            .ok()
+            .map(|s| s.trim().trim_end_matches('/').to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "https://docs.google.com".into());
         let valkey_url = env::var("UNIGO_VALKEY_URL")
             .ok()
             .or_else(|| env::var("VALKEY_URL").ok())
@@ -57,7 +93,7 @@ impl Config {
         let app_secret = env::var("UNIGO_APP_SECRET")
             .ok()
             .filter(|s| !s.trim().is_empty());
-        let geoip_db = env::var("UNIGO_GEOIP_DB")
+        let geoip_file = env::var("UNIGO_GEOIP_FILE")
             .ok()
             .filter(|s| !s.trim().is_empty())
             .map(PathBuf::from);
@@ -80,9 +116,14 @@ impl Config {
             bind: format!("{bind_host}:{port}"),
             data_dir,
             default_domain,
+            database_url,
+            database_auth_token,
+            database_replica_path,
+            database_sync_secs,
+            google_sheets_base,
             valkey_url,
             app_secret,
-            geoip_db,
+            geoip_file,
             auto_verify_domains,
             base_url,
             click_dedup_secs,

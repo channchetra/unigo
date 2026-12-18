@@ -12,6 +12,14 @@
  *                  set to 0.0.0.0 on Linux hosts where containers reach the host
  *                  through the Docker bridge gateway).
  *   E2E_SUFFIX     Override the unique run suffix (default: base36 timestamp).
+ *   E2E_DB_MODE    Expected /health databaseMode: local (default), remote or replica.
+ *   E2E_PROXY_SANITIZES_XFF=1  Set when running behind a proxy that replaces
+ *                  client-supplied X-Forwarded-For (e.g. the deploy/ha Caddy
+ *                  stack); the GeoIP test then asserts the sanitized fallback.
+ *   E2E_SHEETS_MOCK=1  Start a local mock Google Sheet server on port 18999 and
+ *                  exercise the full Google Sheets import flow. The UniGo
+ *                  container must be started with
+ *                  UNIGO_GOOGLE_SHEETS_BASE=http://host.docker.internal:18999.
  *
  * The suite creates its own workspace/user with a unique suffix so it can run
  * against a populated instance. It expects a clean-ish database and a running
@@ -25,6 +33,10 @@ const BASE = (process.env.BASE_URL || "http://localhost:3000").replace(/\/$/, ""
 const S = (process.env.E2E_SUFFIX || Date.now().toString(36)).toLowerCase();
 const WEBHOOK_HOST = process.env.WEBHOOK_HOST || "host.docker.internal";
 const WEBHOOK_BIND = process.env.WEBHOOK_BIND || "127.0.0.1";
+const EXPECT_DB_MODE = process.env.E2E_DB_MODE || "local";
+const SHEETS_MOCK = process.env.E2E_SHEETS_MOCK === "1";
+const PROXY_SANITIZES_XFF = process.env.E2E_PROXY_SANITIZES_XFF === "1";
+const SHEETS_PORT = parseInt(process.env.E2E_SHEETS_PORT || "18999", 10);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let passed = 0;
@@ -197,6 +209,137 @@ async function waitHook(predicate, label, timeout = 7000) {
   throw new Error(`timed out waiting for webhook event: ${label}`);
 }
 
+// ───────────────────────────── mock Google Sheets server ─────────────────────────────
+
+const SHEET_CSV = [
+  "url,key,title,tags",
+  `https://example.com/sheet-a,sheet-${S}-a,Sheet Import A,gsheet`,
+  `https://example.com/sheet-b,sheet-${S}-b,Sheet Import B,gsheet`,
+].join("\n");
+
+const sheetServer = http.createServer((req, res) => {
+  const u = new URL(req.url, "http://localhost");
+  const gid = u.searchParams.get("gid");
+  const isExport = u.pathname === "/spreadsheets/d/E2ESHEET123/export" && u.searchParams.get("format") === "csv";
+  if (isExport && gid === "7") {
+    res.writeHead(200, { "content-type": "text/csv; charset=utf-8" });
+    res.end(SHEET_CSV);
+  } else if (isExport) {
+    // Simulate a private sheet that returns a Google login HTML page.
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end("<!DOCTYPE html><html><body>Sign in</body></html>");
+  } else {
+    res.writeHead(404, { "content-type": "text/plain" });
+    res.end("not found");
+  }
+});
+let sheetServerStarted = false;
+async function ensureSheetServer() {
+  if (sheetServerStarted) return;
+  await new Promise((r, j) => {
+    sheetServer.once("error", j);
+    sheetServer.listen(SHEETS_PORT, WEBHOOK_BIND, r);
+  });
+  sheetServerStarted = true;
+}
+
+// ───────────────────────────── minimal XLSX builder (zero deps) ─────────────────────────────
+
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function makeZip(files) {
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const [name, content] of Object.entries(files)) {
+    const nameBuf = Buffer.from(name, "utf8");
+    const data = Buffer.from(content, "utf8");
+    const crc = crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x0800, 6);
+    local.writeUInt16LE(0, 8);
+    local.writeUInt16LE(0, 10);
+    local.writeUInt16LE(0, 12);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(nameBuf.length, 26);
+    local.writeUInt16LE(0, 28);
+    locals.push(local, nameBuf, data);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(0x0800, 8);
+    central.writeUInt16LE(0, 10);
+    central.writeUInt16LE(0, 12);
+    central.writeUInt16LE(0, 14);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(data.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(nameBuf.length, 28);
+    central.writeUInt16LE(0, 30);
+    central.writeUInt16LE(0, 32);
+    central.writeUInt16LE(0, 34);
+    central.writeUInt16LE(0, 36);
+    central.writeUInt32LE(0, 38);
+    central.writeUInt32LE(offset, 42);
+    centrals.push(central, nameBuf);
+    offset += 30 + nameBuf.length + data.length;
+  }
+  const centralBuf = Buffer.concat(centrals);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(Object.keys(files).length, 8);
+  eocd.writeUInt16LE(Object.keys(files).length, 10);
+  eocd.writeUInt32LE(centralBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(0, 20);
+  return Buffer.concat([...locals, centralBuf, eocd]);
+}
+function xmlEscape(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function colName(i) {
+  let s = "";
+  let n = i + 1;
+  while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); }
+  return s;
+}
+function makeXlsx(rows) {
+  const sheetRows = rows.map((row, ri) => {
+    const cells = row.map((val, ci) => {
+      const ref = colName(ci) + (ri + 1);
+      return `<c r="${ref}" t="inlineStr"><is><t>${xmlEscape(val)}</t></is></c>`;
+    }).join("");
+    return `<row r="${ri + 1}">${cells}</row>`;
+  }).join("");
+  const files = {
+    "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
+    "_rels/.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Links" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+    "xl/worksheets/sheet1.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData></worksheet>`,
+  };
+  return makeZip(files);
+}
+
 // ───────────────────────────── test state ─────────────────────────────
 
 const suffix = S;
@@ -231,6 +374,8 @@ await test("GET /health reports database ok and Valkey connected", async () => {
   eq(body.database, "ok");
   eq(body.cache.backend, "valkey", "cache backend should be Valkey in Docker Compose");
   eq(body.cache.connected, true);
+  eq(body.databaseEngine, "libsql", "storage engine should be libSQL");
+  eq(body.databaseMode, EXPECT_DB_MODE, "database mode");
 });
 
 await test("landing page renders with embedded CSS/JS version params", async () => {
@@ -725,6 +870,39 @@ await test("clicks were flushed from Valkey into analytics", async () => {
   assert(triggers.includes("qr") && triggers.includes("link"), "link + qr triggers");
 });
 
+await test("GeoIP country is resolved from ipverse/geo-ip-blocks (and overrides proxy country headers)", async () => {
+  const key = `geoip-${suffix}`;
+  const created = await anon.post("/api/v1/links", {
+    headers: apiAuth(apiToken),
+    json: { url: "https://example.com/geoip", key },
+  });
+  eq(created.status, 201);
+  // 1.1.1.0/24 is registered to Australia (AU) in ipverse/geo-ip-blocks.
+  // The CF-IPCountry header says FR, but the ipverse lookup for the real client IP must win.
+  const r1 = await redirectInfo(key, { ua: UA.chrome, headers: { "X-Forwarded-For": "1.1.1.1", "CF-IPCountry": "FR" } });
+  eq(r1.status, 302);
+  const click1 = new URL(r1.location).searchParams.get("unigo_id");
+  assert(click1, "click id for ipverse lookup");
+  // Loopback / proxy-internal IP is not covered by any block, so the proxy header fallback applies.
+  const r2 = await redirectInfo(key, { ua: UA.safari, headers: { "CF-IPCountry": "FR" } });
+  eq(r2.status, 302);
+  const click2 = new URL(r2.location).searchParams.get("unigo_id");
+  await sleep(1500);
+  const csv = await text(await ada.get(`/${ws}/events/export?interval=24h`));
+  const line1 = csv.split("\n").find((l) => l.includes(click1));
+  assert(line1, "ipverse click exported");
+  if (PROXY_SANITIZES_XFF) {
+    // The HA proxy (Caddy default) replaces the spoofed X-Forwarded-For with the
+    // proxy's client address (a private Docker IP), so the fallback header is used.
+    assert(line1.includes(",FR,"), `sanitized proxy fallback FR expected in: ${line1}`);
+  } else {
+    assert(line1.includes(",AU,"), `ipverse country AU expected in: ${line1}`);
+  }
+  const line2 = csv.split("\n").find((l) => l.includes(click2));
+  assert(line2, "fallback click exported");
+  assert(line2.includes(",FR,"), `proxy header fallback FR expected in: ${line2}`);
+});
+
 await test("main link click count excludes no-track and bot hits", async () => {
   const link = await json(await anon.get(`/api/v1/links/${mainLink.id}`, { headers: apiAuth(apiToken) }));
   eq(link.clicks, 3, "main link got exactly 3 counted clicks");
@@ -1081,6 +1259,147 @@ await test("CSV import creates links and imported link redirects", async () => {
   const r = await redirectInfo(`imp-${suffix}-a`, { ua: UA.chrome });
   eq(r.status, 302);
   assert(r.location.startsWith("https://example.com/import-a?unigo_id="));
+});
+
+await test("CSV upload, Excel upload and Google Sheets import work", async () => {
+  // 1) CSV file upload (multipart)
+  const csvText = [
+    "url,key,title,tags",
+    `https://example.com/file-csv,filecsv-${suffix},CSV File Link,csvfile`,
+  ].join("\n");
+  const fdCsv = new FormData();
+  fdCsv.append("source", "file");
+  fdCsv.append("file", new Blob([csvText], { type: "text/csv" }), "links.csv");
+  const upCsv = await ada.post(`/${ws}/links/import`, { body: fdCsv, headers: HX });
+  eq(upCsv.status, 200);
+  eq(upCsv.headers.get("hx-refresh"), "true", "csv upload imported");
+  const csvList = await json(await anon.get(`/api/v1/links?search=filecsv-${suffix}`, { headers: apiAuth(apiToken) }));
+  const csvLink = csvList.find((l) => l.key === `filecsv-${suffix}`);
+  assert(csvLink, "uploaded CSV link exists");
+  eq(csvLink.title, "CSV File Link");
+
+  // 2) Excel (.xlsx) upload (multipart)
+  const xlsx = makeXlsx([
+    ["url", "key", "title", "tags"],
+    ["https://example.com/xlsx-1", `xlsx-${suffix}-1`, "Excel One", "excel;sheet"],
+    ["https://example.com/xlsx-2", `xlsx-${suffix}-2`, "Excel Two", "excel"],
+  ]);
+  const fdXlsx = new FormData();
+  fdXlsx.append("source", "file");
+  fdXlsx.append("file", new Blob([xlsx], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "links.xlsx");
+  const upXlsx = await ada.post(`/${ws}/links/import`, { body: fdXlsx, headers: HX });
+  eq(upXlsx.status, 200, "xlsx upload accepted");
+  eq(upXlsx.headers.get("hx-refresh"), "true", "xlsx import created links");
+  const xlsxPage = await text(await ada.get(`/${ws}/links?search=xlsx-${suffix}`));
+  includes(xlsxPage, "Excel One");
+  includes(xlsxPage, "Excel Two");
+  includes(xlsxPage, "excel");
+  const xr = await redirectInfo(`xlsx-${suffix}-1`, { ua: UA.chrome });
+  eq(xr.status, 302);
+  assert(xr.location.startsWith("https://example.com/xlsx-1?"), "imported Excel link redirects");
+
+  // 3) Broken workbook shows a friendly error instead of crashing
+  const fdBad = new FormData();
+  fdBad.append("source", "file");
+  fdBad.append("file", new Blob([Buffer.from("this is not a zip file")], { type: "application/octet-stream" }), "broken.xlsx");
+  const bad = await ada.post(`/${ws}/links/import`, { body: fdBad, headers: HX });
+  eq(bad.status, 200);
+  includes(await text(bad), "Could not read the spreadsheet");
+
+  // 4) Google Sheets URL validation (SSRF-safe allowlist)
+  const evil = await ada.post(`/${ws}/links/import`, { form: { source: "google_sheet", sheet_url: "https://evil.example.com/spreadsheets/d/abc/edit" }, headers: HX });
+  eq(evil.status, 200);
+  includes(await text(evil), "Only Google Sheets links on docs.google.com are supported");
+  const malformed = await ada.post(`/${ws}/links/import`, { form: { source: "google_sheet", sheet_url: "https://docs.google.com/spreadsheets/d/" }, headers: HX });
+  eq(malformed.status, 200);
+  includes(decodeHtml(await text(malformed)), "Paste a Google Sheets link like https://docs.google.com/spreadsheets/d/");
+
+  if (SHEETS_MOCK) {
+    await ensureSheetServer();
+    // Full flow against the local mock Google Sheets server (container uses
+    // UNIGO_GOOGLE_SHEETS_BASE=http://host.docker.internal:18999).
+    const ok = await ada.post(`/${ws}/links/import`, { form: { source: "google_sheet", sheet_url: "https://docs.google.com/spreadsheets/d/E2ESHEET123/edit#gid=7" }, headers: HX });
+    eq(ok.status, 200);
+    eq(ok.headers.get("hx-refresh"), "true", "google sheet import created links");
+    const sheetList = await json(await anon.get(`/api/v1/links?search=sheet-${suffix}`, { headers: apiAuth(apiToken) }));
+    assert(sheetList.some((l) => l.key === `sheet-${suffix}-a` && l.title === "Sheet Import A"), "sheet link A imported");
+    assert(sheetList.some((l) => l.key === `sheet-${suffix}-b` && l.title === "Sheet Import B"), "sheet link B imported");
+    const sheetPage = await text(await ada.get(`/${ws}/links?search=sheet-${suffix}`));
+    includes(sheetPage, "gsheet");
+    // A sheet tab that is not shared publicly returns HTML -> friendly error.
+    const priv = await ada.post(`/${ws}/links/import`, { form: { source: "google_sheet", sheet_url: "https://docs.google.com/spreadsheets/d/E2ESHEET123/edit#gid=1" }, headers: HX });
+    eq(priv.status, 200);
+    includes(await text(priv), "returned a web page instead of CSV");
+  }
+});
+
+await test("random key rules configure generated keys for builder, random-key API and API creation", async () => {
+  const setRule = async (rule) => ada.post(`/${ws}/settings`, {
+    form: { name: `E2E Workspace ${suffix}`, slug: ws, logo_url: "", key_rule: rule },
+  });
+
+  // Invalid rule is rejected with a clear error and does not break the page.
+  const bad = await ada.post(`/${ws}/settings`, {
+    form: { name: `E2E Workspace ${suffix}`, slug: ws, logo_url: "", key_rule: "12-4" },
+  });
+  eq(bad.status, 200);
+  includes(await text(bad), "minimum length can&#x27;t be greater than the maximum");
+
+  // Range rule 4-12
+  const r1 = await setRule("4-12");
+  eq(r1.status, 303);
+  includes(await text(await ada.get(`/${ws}/settings`)), 'value="4-12"');
+  const k1 = await json(await ada.get(`/${ws}/links/random-key?domain=localhost:3000`));
+  assert(k1.key.length >= 4 && k1.key.length <= 12, `range key length: ${k1.key}`);
+  eq(k1.rule, "4-12");
+  const apiGen = await anon.post("/api/v1/links", {
+    headers: apiAuth(apiToken),
+    json: { url: "https://example.com/rule-range", title: "Rule Range Link" },
+  });
+  eq(apiGen.status, 201);
+  const rangeLink = await json(apiGen);
+  assert(rangeLink.key.length >= 4 && rangeLink.key.length <= 12, `API generated key length: ${rangeLink.key}`);
+
+  // Pattern rule xxxx-yyyy-zzzz-aaaa
+  const r2 = await setRule("xxxx-yyyy-zzzz-aaaa");
+  eq(r2.status, 303);
+  const builderModal = await text(await ada.get(`/${ws}/links/new`));
+  includes(builderModal, 'data-key-rule="xxxx-yyyy-zzzz-aaaa"');
+  includes(builderModal, "Random keys follow the workspace rule");
+  for (let i = 0; i < 3; i++) {
+    const gen = await json(await ada.get(`/${ws}/links/random-key`));
+    assert(/^[a-z2-9]{4}(-[a-z2-9]{4}){3}$/.test(gen.key), `pattern key format: ${gen.key}`);
+  }
+  // Builder form create with an empty key uses the workspace rule.
+  const form = new URLSearchParams();
+  form.set("url", "https://example.com/rule-builder");
+  form.set("domain", "localhost:3000");
+  form.set("key", "");
+  form.set("title", "Rule Builder Link");
+  const built = await ada.post(`/${ws}/links`, { form, headers: HX });
+  eq(built.status, 200);
+  eq(built.headers.get("hx-refresh"), "true");
+  const builtList = await json(await anon.get("/api/v1/links?search=Rule Builder Link", { headers: apiAuth(apiToken) }));
+  const builtLink = builtList.find((l) => l.title === "Rule Builder Link");
+  assert(builtLink, "builder link created");
+  assert(/^[a-z2-9]{4}(-[a-z2-9]{4}){3}$/.test(builtLink.key), `builder pattern key: ${builtLink.key}`);
+
+  // CSV import rows without a key follow the rule too.
+  const csv = "url,title\nhttps://example.com/rule-import,Rule Import Link";
+  const imp = await ada.post(`/${ws}/links/import`, { form: { csv }, headers: HX });
+  eq(imp.status, 200);
+  eq(imp.headers.get("hx-refresh"), "true");
+  const impList = await json(await anon.get("/api/v1/links?search=Rule Import Link", { headers: apiAuth(apiToken) }));
+  const impLink = impList.find((l) => l.title === "Rule Import Link");
+  assert(impLink, "import link created");
+  assert(/^[a-z2-9]{4}(-[a-z2-9]{4}){3}$/.test(impLink.key), `import pattern key: ${impLink.key}`);
+
+  // Reset rule -> default 7-character keys
+  const r3 = await setRule("");
+  eq(r3.status, 303);
+  const k3 = await json(await ada.get(`/${ws}/links/random-key`));
+  eq(k3.key.length, 7);
+  eq(k3.rule, "");
 });
 
 await test("archive & restore link toggles list membership", async () => {

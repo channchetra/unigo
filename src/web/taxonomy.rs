@@ -98,7 +98,7 @@ pub async fn tag_create(
     state.db.with(|c| {
         c.execute(
             "INSERT INTO tags (id, workspace_id, name, color, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?5)",
-            rusqlite::params![id, cx.ws.id, name, color, now],
+            crate::dbapi::params![id, cx.ws.id, name, color, now],
         )
     })?;
     if headers.contains_key("hx-request") {
@@ -146,7 +146,7 @@ pub async fn tag_update(
     state.db.with(|c| {
         c.execute(
             "UPDATE tags SET name = ?1, color = ?2, updated_at = ?3 WHERE id = ?4 AND workspace_id = ?5",
-            rusqlite::params![name, color, now_ms(), id, cx.ws.id],
+            crate::dbapi::params![name, color, now_ms(), id, cx.ws.id],
         )
     })?;
     if headers.contains_key("hx-request") {
@@ -164,7 +164,7 @@ pub async fn tag_delete(
     let cx = require_ws(&state, &headers, &slug, &format!("/{slug}/tags"))?;
     state
         .db
-        .with(|c| c.execute("DELETE FROM tags WHERE id = ?1 AND workspace_id = ?2", rusqlite::params![id, cx.ws.id]))?;
+        .with(|c| c.execute("DELETE FROM tags WHERE id = ?1 AND workspace_id = ?2", crate::dbapi::params![id, cx.ws.id]))?;
     if headers.contains_key("hx-request") {
         Ok(hx_refresh(&headers, "success", "Tag deleted."))
     } else {
@@ -241,7 +241,7 @@ pub async fn folder_create(
     state.db.with(|c| {
         c.execute(
             "INSERT INTO folders (id, workspace_id, name, description, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?5)",
-            rusqlite::params![id, cx.ws.id, name, description, now],
+            crate::dbapi::params![id, cx.ws.id, name, description, now],
         )
     })?;
     if headers.contains_key("hx-request") {
@@ -291,7 +291,7 @@ pub async fn folder_update(
     state.db.with(|c| {
         c.execute(
             "UPDATE folders SET name = ?1, description = ?2, updated_at = ?3 WHERE id = ?4 AND workspace_id = ?5",
-            rusqlite::params![name, description, now_ms(), id, cx.ws.id],
+            crate::dbapi::params![name, description, now_ms(), id, cx.ws.id],
         )
     })?;
     if headers.contains_key("hx-request") {
@@ -309,7 +309,7 @@ pub async fn folder_delete(
     let cx = require_ws(&state, &headers, &slug, &format!("/{slug}/folders"))?;
     state
         .db
-        .with(|c| c.execute("DELETE FROM folders WHERE id = ?1 AND workspace_id = ?2", rusqlite::params![id, cx.ws.id]))?;
+        .with(|c| c.execute("DELETE FROM folders WHERE id = ?1 AND workspace_id = ?2", crate::dbapi::params![id, cx.ws.id]))?;
     if headers.contains_key("hx-request") {
         Ok(hx_refresh(&headers, "success", "Folder deleted. Its links were moved to All links."))
     } else {
@@ -421,7 +421,7 @@ pub async fn utm_create(
         c.execute(
             "INSERT INTO utm_templates (id, workspace_id, name, utm_source, utm_medium, utm_campaign, utm_term, utm_content, ref_param, created_at, updated_at)
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10)",
-            rusqlite::params![
+            crate::dbapi::params![
                 id, cx.ws.id, name,
                 get("utm_source"), get("utm_medium"), get("utm_campaign"), get("utm_term"), get("utm_content"), get("ref"),
                 now
@@ -481,7 +481,7 @@ pub async fn utm_update(
         c.execute(
             "UPDATE utm_templates SET name=?1, utm_source=?2, utm_medium=?3, utm_campaign=?4, utm_term=?5, utm_content=?6, ref_param=?7, updated_at=?8
              WHERE id=?9 AND workspace_id=?10",
-            rusqlite::params![
+            crate::dbapi::params![
                 name,
                 get("utm_source"), get("utm_medium"), get("utm_campaign"), get("utm_term"), get("utm_content"), get("ref"),
                 now_ms(), id, cx.ws.id
@@ -504,7 +504,7 @@ pub async fn utm_delete(
 
     state
         .db
-        .with(|c| c.execute("DELETE FROM utm_templates WHERE id = ?1 AND workspace_id = ?2", rusqlite::params![id, cx.ws.id]))?;
+        .with(|c| c.execute("DELETE FROM utm_templates WHERE id = ?1 AND workspace_id = ?2", crate::dbapi::params![id, cx.ws.id]))?;
     if headers.contains_key("hx-request") {
         Ok(hx_refresh(&headers, "success", "UTM template deleted."))
     } else {

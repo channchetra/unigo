@@ -3,9 +3,8 @@ use axum::http::HeaderMap;
 use serde::Serialize;
 use std::net::{IpAddr, SocketAddr};
 
+use crate::geoip::GeoIpBlocks;
 use crate::util::sha256_hex;
-
-pub struct GeoReader(pub maxminddb::Reader<Vec<u8>>);
 
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct GeoInfo {
@@ -76,9 +75,15 @@ pub fn identity_hash(ip: &str, ua: &str) -> String {
     ))
 }
 
-/// Extract geographic data from a local MaxMind database (when configured) and
-/// common reverse-proxy headers (Cloudflare, Vercel, custom).
-pub fn extract_geo(reader: Option<&GeoReader>, headers: &HeaderMap, ip: &str) -> GeoInfo {
+/// Extract geographic data.
+///
+/// Country is resolved from the client IP using the bundled
+/// [ipverse/geo-ip-blocks](https://github.com/ipverse/geo-ip-blocks) dataset.
+/// Only when the IP is unknown or not covered (private/loopback addresses,
+/// or a build without the dataset) does it fall back to reverse-proxy country
+/// headers (Cloudflare, Vercel, custom). Region/city/continent are not part of
+/// ipverse blocks and come from those same proxy headers when present.
+pub fn extract_geo(reader: Option<&GeoIpBlocks>, headers: &HeaderMap, ip: &str) -> GeoInfo {
     let mut geo = GeoInfo {
         ip: ip.to_string(),
         country: "Unknown".into(),
@@ -89,47 +94,27 @@ pub fn extract_geo(reader: Option<&GeoReader>, headers: &HeaderMap, ip: &str) ->
         longitude: "Unknown".into(),
     };
 
+    // Primary source: ipverse country blocks, looked up from the client IP.
     if let Some(reader) = reader {
         if let Ok(addr) = ip.parse::<IpAddr>() {
-            if let Ok(lookup) = reader.0.lookup(addr) {
-                if let Ok(Some(city)) = lookup.decode::<maxminddb::geoip2::City>() {
-                    if let Some(code) = city.country.iso_code {
-                        geo.country = code.to_ascii_uppercase();
-                    } else if let Some(name) = city.country.names.english {
-                        geo.country = name.to_string();
-                    }
-                    if let Some(sub) = city.subdivisions.first() {
-                        if let Some(name) = sub.names.english {
-                            geo.region = name.to_string();
-                        }
-                    }
-                    if let Some(name) = city.city.names.english {
-                        geo.city = name.to_string();
-                    }
-                    if let Some(code) = city.continent.code {
-                        geo.continent = code.to_string();
-                    }
-                    if let Some(lat) = city.location.latitude {
-                        geo.latitude = format!("{lat:.3}");
-                    }
-                    if let Some(lon) = city.location.longitude {
-                        geo.longitude = format!("{lon:.3}");
-                    }
-                }
+            if let Some(code) = reader.country_code(addr) {
+                geo.country = code;
             }
         }
     }
 
-    // Reverse-proxy / CDN headers override or fill missing values.
-    if let Some(v) = header_str(headers, "cf-ipcountry")
-        .or_else(|| header_str(headers, "x-vercel-ip-country"))
-        .or_else(|| header_str(headers, "x-country-code"))
-        .or_else(|| header_str(headers, "x-geo-country"))
-    {
-        let v = v.to_ascii_uppercase();
-        if v.len() == 2 && v.chars().all(|c| c.is_ascii_alphabetic()) {
-            geo.country = v.clone();
-            // Anycast/CDN country headers should not be overridden by a stale local lookup.
+    // Fallback to reverse-proxy / CDN headers only when the IP blocks did not
+    // resolve a country (e.g. private IPs in local/development setups).
+    if geo.country == "Unknown" {
+        if let Some(v) = header_str(headers, "cf-ipcountry")
+            .or_else(|| header_str(headers, "x-vercel-ip-country"))
+            .or_else(|| header_str(headers, "x-country-code"))
+            .or_else(|| header_str(headers, "x-geo-country"))
+        {
+            let v = v.to_ascii_uppercase();
+            if v.len() == 2 && v.chars().all(|c| c.is_ascii_alphabetic()) {
+                geo.country = v.clone();
+            }
         }
     }
     if let Some(v) = header_str(headers, "x-vercel-ip-country-region")

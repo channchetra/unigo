@@ -1,5 +1,5 @@
 //! Core domain models shared by handlers, templates and the REST API.
-use rusqlite::Row;
+use crate::dbapi::Row;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -13,7 +13,7 @@ pub struct User {
 }
 
 impl User {
-    pub fn from_row(row: &Row) -> rusqlite::Result<Self> {
+    pub fn from_row(row: &Row) -> crate::dbapi::Result<Self> {
         Ok(User {
             id: row.get("id")?,
             name: row.get("name")?,
@@ -37,7 +37,7 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    pub fn from_row(row: &Row) -> rusqlite::Result<Self> {
+    pub fn from_row(row: &Row) -> crate::dbapi::Result<Self> {
         Ok(Workspace {
             id: row.get("id")?,
             name: row.get("name")?,
@@ -106,7 +106,7 @@ pub struct Tag {
 }
 
 impl Tag {
-    pub fn from_row(row: &Row) -> rusqlite::Result<Self> {
+    pub fn from_row(row: &Row) -> crate::dbapi::Result<Self> {
         Ok(Tag {
             id: row.get("id")?,
             workspace_id: row.get("workspace_id")?,
@@ -132,7 +132,7 @@ pub struct Folder {
 }
 
 impl Folder {
-    pub fn from_row(row: &Row) -> rusqlite::Result<Self> {
+    pub fn from_row(row: &Row) -> crate::dbapi::Result<Self> {
         Ok(Folder {
             id: row.get("id")?,
             workspace_id: row.get("workspace_id")?,
@@ -161,7 +161,7 @@ pub struct Domain {
 }
 
 impl Domain {
-    pub fn from_row(row: &Row) -> rusqlite::Result<Self> {
+    pub fn from_row(row: &Row) -> crate::dbapi::Result<Self> {
         Ok(Domain {
             id: row.get("id")?,
             workspace_id: row.get("workspace_id")?,
@@ -193,7 +193,7 @@ pub struct UtmTemplate {
 }
 
 impl UtmTemplate {
-    pub fn from_row(row: &Row) -> rusqlite::Result<Self> {
+    pub fn from_row(row: &Row) -> crate::dbapi::Result<Self> {
         Ok(UtmTemplate {
             id: row.get("id")?,
             workspace_id: row.get("workspace_id")?,
@@ -255,7 +255,7 @@ pub struct Link {
 pub const LINK_COLUMNS: &str = "id, workspace_id, domain, key, url, title, description, image, video, proxy, rewrite, archived, expires_at, expired_url, password_hash, max_clicks, clicks, leads, sales, sale_amount, last_clicked_at, track_conversion, do_index, ios, android, geo, utm_source, utm_medium, utm_campaign, utm_term, utm_content, ref_param, comments, folder_id, created_by, created_at, updated_at";
 
 impl Link {
-    pub fn from_row(row: &Row) -> rusqlite::Result<Self> {
+    pub fn from_row(row: &Row) -> crate::dbapi::Result<Self> {
         Ok(Link {
             id: row.get("id")?,
             workspace_id: row.get("workspace_id")?,

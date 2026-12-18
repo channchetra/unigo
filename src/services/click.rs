@@ -12,19 +12,19 @@ use crate::web::AppState;
 
 pub const CLICK_QUEUE: &str = "unigo:clicks";
 
-pub fn insert_click(db: &Db, ev: &ClickEvent) -> rusqlite::Result<()> {
+pub fn insert_click(db: &Db, ev: &ClickEvent) -> crate::dbapi::Result<()> {
     db.with(|c| insert_click_conn(c, ev))
 }
 
-fn insert_click_conn(c: &rusqlite::Connection, ev: &ClickEvent) -> rusqlite::Result<()> {
-    c.execute(
+fn insert_click_conn<C: crate::dbapi::SqlClient>(c: &C, ev: &ClickEvent) -> crate::dbapi::Result<()> {
+    c.raw_client().execute(
         "INSERT OR IGNORE INTO clicks (
             click_id, workspace_id, link_id, domain, key, url, timestamp, identity_hash,
             ip, ip_hash, country, region, city, continent, latitude, longitude,
             device, device_vendor, device_model, browser, browser_version, os, os_version,
             referer, referer_url, ua, bot, qr, trigger
          ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29)",
-        rusqlite::params![
+        crate::dbapi::params![
             ev.click_id,
             ev.workspace_id,
             ev.link_id,
@@ -191,7 +191,7 @@ pub fn record_conversion(state: &Arc<AppState>, input: ConversionInput) -> Resul
         tx.execute(
             "INSERT INTO conversions (id, workspace_id, link_id, click_id, event, customer_name, customer_email, customer_id, amount, currency, country, created_at)
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
-            rusqlite::params![
+            crate::dbapi::params![
                 conv_id,
                 workspace_id,
                 link_id,
@@ -214,7 +214,7 @@ pub fn record_conversion(state: &Arc<AppState>, input: ConversionInput) -> Resul
         } else {
             tx.execute(
                 "UPDATE links SET sales = sales + 1, sale_amount = sale_amount + ?1 WHERE id = ?2",
-                rusqlite::params![amount, link_id],
+                crate::dbapi::params![amount, link_id],
             )?;
         }
         let (link_domain, link_key, link_title, link_url): (Option<String>, Option<String>, Option<String>, Option<String>) = tx
