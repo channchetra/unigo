@@ -197,10 +197,9 @@ workspace for incoming redirects:
 
 1. `go.brand-a.com/widget` → looks up key `widget` on domain `go.brand-a.com` →
    served by the workspace that owns `go.brand-a.com`.
-2. `links.example.com/widget` → looks up key `widget` on the default domain in
-   whichever workspace the key belongs to (each workspace has isolated keys on
-   the default host only if the key doesn't collide with another workspace's
-   link on the same domain — keys on the same domain+key are globally unique).
+2. `links.example.com/widget` → looks up key `widget` on the default domain.
+   Keys are unique per domain across the whole instance, so on the default
+   domain a key belongs to exactly one link in one workspace.
 3. `go.brand-b.com/widget` → routed to the workspace owning `go.brand-b.com`,
    completely independent of brand A.
 
