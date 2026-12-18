@@ -203,7 +203,7 @@ Everything is built locally — there is no GitHub Actions workflow. Full produc
 | `UNIGO_GEOIP_FILE` | image path | Compiled ipverse GeoIP block index (`/usr/share/unigo/geoip/ipverse.bin` in Docker) |
 | `UNIGO_GOOGLE_SHEETS_BASE` | `https://docs.google.com` | Override only for a Sheets egress proxy/tests; sheet URLs stay restricted to `docs.google.com` |
 | `UNIGO_AUTO_VERIFY_DOMAINS` | `0` | Skip DNS TXT verification for added domains |
-| `UNIGO_DISABLE_SIGNUPS` | `0` | Close public registration: hides sign-up UI/links, blocks `POST /register`; existing users can still log in and accept invites |
+| `UNIGO_DISABLE_SIGNUPS` | `0` | Close public registration: hides sign-up UI/links, blocks `POST /register`. First-run bootstrap: an empty instance still allows creating the first admin. Pending invite links still allow invited users to register; existing users log in normally |
 | `UNIGO_CLICK_DEDUP_SECS` | `0` | Unique-click window in seconds (0 = count every click) |
 | `UNIGO_LINK_CACHE_SECS` | `300` | Link cache TTL (Valkey / in-process) |
 | `RUST_LOG` | `unigo=info` | Tracing filter |
@@ -355,7 +355,9 @@ node tests/e2e.mjs
 
 The suite has **88 checks** covering registration/login/sessions, API keys & scopes, REST CRUD, redirector behaviour (UTM/query merging, attribution, no-track, bots, geo/device targeting, cloaking, OG proxy), password/expiry/click-limit controls, Valkey click pipeline, analytics/events/conversions, **GeoIP from ipverse blocks** (including overriding proxy country headers and fallback), QR codes, metadata fetching, custom domains via Host routing, tags/folders/UTM templates, builder form flows, **random key rules** (range/pattern across builder, random-key API, API creation and import), CSV export/import, **CSV file upload, `.xlsx` upload and Google Sheets import** (allowlist validation + mock server flow), the free edition (no pricing/billing routes, no tag limits), members/invites/roles, **groups & multi-workspace access**, workspaces, signed webhooks (HMAC), account settings, password change and logout.
 
-It runs against all storage modes — local libSQL, remote `sqld`, embedded replica and the 2-instance HA stack — using unique suffixes per run. Environment options: `E2E_DB_MODE=local|remote|replica`; `E2E_PROXY_SANITIZES_XFF=1` when behind the HA Caddy proxy; `E2E_SHEETS_MOCK=1` (with the app started with `UNIGO_GOOGLE_SHEETS_BASE=http://host.docker.internal:18999`) to exercise the full Google Sheets flow against a local mock server; `WEBHOOK_BIND=0.0.0.0` on Linux hosts where containers reach the host through the Docker bridge.
+A separate suite, `tests/signups-disabled.mjs`, verifies first-admin bootstrap (registering the first admin with `UNIGO_DISABLE_SIGNUPS=1` on an empty database), that public signup closes right after, and that pending workspace invites still allow invite-only registration. See [docs/deployment.md](docs/deployment.md#lock-down-registration-and-first-admin-bootstrap).
+
+The main suite runs against all storage modes — local libSQL, remote `sqld`, embedded replica and the 2-instance HA stack — using unique suffixes per run. Environment options: `E2E_DB_MODE=local|remote|replica`; `E2E_PROXY_SANITIZES_XFF=1` when behind the HA Caddy proxy; `E2E_SHEETS_MOCK=1` (with the app started with `UNIGO_GOOGLE_SHEETS_BASE=http://host.docker.internal:18999`) to exercise the full Google Sheets flow against a local mock server; `WEBHOOK_BIND=0.0.0.0` on Linux hosts where containers reach the host through the Docker bridge.
 
 Requirements: Rust 1.85+ (edition 2024; built with 1.99). No Node.js toolchain is required.
 

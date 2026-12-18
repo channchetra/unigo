@@ -44,6 +44,10 @@
       <p class="auth-alt">
         {% if disable_signups %}
         New accounts are disabled on this instance.
+        {% elif needs_setup %}
+        No account exists yet. <a href="/register{% if next %}?next={{ next|urlencode }}{% endif %}">Create the first admin account</a>
+        {% elif invite_signup %}
+        You've been invited to a workspace. <a href="/register{% if next %}?next={{ next|urlencode }}{% endif %}">Create an account to accept</a>
         {% else %}
         Don't have an account? <a href="/register{% if next %}?next={{ next|urlencode }}{% endif %}">Sign up</a>
         {% endif %}

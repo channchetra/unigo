@@ -149,9 +149,10 @@ docker run -d --name unigo --restart unless-stopped \
 Everything (including click ingestion) falls back to in-process/embedded
 implementations.
 
-### Lock down registration
+### Lock down registration (and first-admin bootstrap)
 
-After creating the first (owner) account, close public registration:
+Close public registration either **after** creating your owner account or from
+the very start:
 
 ```env
 UNIGO_DISABLE_SIGNUPS=1
@@ -161,10 +162,29 @@ UNIGO_DISABLE_SIGNUPS=1
 docker compose -f docker-compose.prod.yml up -d
 ```
 
-This hides all sign-up links and calls-to-action on the landing page, shows a
-"Signups are disabled" notice on `/register`, and rejects `POST /register`.
-Existing users can still log in, and workspace invite links continue to work —
-invited people can sign in or register through the invite flow.
+**No lockout on a fresh instance:** while the database has **zero users**, the
+landing page still shows **Sign up** and `/register` shows a first-run banner
+("Create the first administrator account"). The first account you create
+becomes the instance administrator (with its own workspace); the check is
+atomic so two concurrent first registrations cannot both succeed. Immediately
+after that first account exists:
+
+- sign-up links and calls-to-action disappear from the landing page;
+- `/register` shows "Signups are disabled on this UniGo instance";
+- `POST /register` is rejected (including attempts to pass a used, expired or
+  unknown invite path).
+
+**Invite-only onboarding still works:** a pending workspace invite link
+(`/invites/<code>`) redirects to login, which now offers **Create an account to
+accept**; `/register?next=/invites/<code>` is allowed only while that invite is
+pending and unexpired. After registering, the person is redirected to the
+invite and joins the workspace. All other public signups remain closed.
+
+Existing users can always log in. If you already have an account and forgot the
+password, use `unigo reset-password <email> <new-password>` (see
+[configuration.md](configuration.md#cli)). If you prefer not to use the web
+bootstrap at all, simply register the owner account while
+`UNIGO_DISABLE_SIGNUPS=0`, then switch it to `1` and recreate the container.
 
 ### What the production stack hardens
 

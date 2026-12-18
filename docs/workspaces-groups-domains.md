@@ -87,6 +87,12 @@ Notes:
   the invite's role (existing memberships are left untouched).
 - Invites can be revoked at any time from **Settings → Members & groups**; the
   invite URL then returns 404.
+- When public registration is disabled (`UNIGO_DISABLE_SIGNUPS=1`), a pending
+  invite link is the only way for a new person to create an account: the invite
+  redirects to login, which offers **Create an account to accept**, and
+  `/register?next=/invites/<code>` is allowed only while the invite is pending
+  and unexpired. Once accepted (or expired/revoked), that invite no longer
+  opens registration.
 
 ---
 

@@ -12,6 +12,56 @@ use crate::util::*;
 use super::common::*;
 use super::SharedState;
 
+// ───────────────────────────── signup policy helpers ─────────────────────────────
+
+/// Whether at least one user account exists.
+fn users_exist(state: &SharedState) -> bool {
+    state
+        .db
+        .with(|c| c.query_row("SELECT EXISTS(SELECT 1 FROM users)", (), |r| r.get::<_, i64>(0)))
+        .map(|n| n > 0)
+        .unwrap_or(false)
+}
+
+/// Extract an invite code from a post-login/register `next` path such as
+/// `/invites/<code>`. Only local invite paths are considered.
+fn invite_code_from_next(next: &str) -> Option<String> {
+    let path = next.trim();
+    let rest = path.strip_prefix("/invites/")?;
+    let code = rest.split(['?', '#', '/']).next().unwrap_or("");
+    if code.len() < 8 || code.len() > 128 {
+        return None;
+    }
+    if code
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        Some(code.to_string())
+    } else {
+        None
+    }
+}
+
+/// True when `next` points at a pending, unexpired workspace invite. Used to
+/// allow invite-bound registration even when public signups are disabled.
+fn invite_allows_signup(state: &SharedState, next: &str) -> bool {
+    let Some(code) = invite_code_from_next(next) else {
+        return false;
+    };
+    state
+        .db
+        .with(|c| {
+            c.query_row(
+                "SELECT COUNT(*) FROM workspace_invites
+                 WHERE code = ?1 AND accepted_at IS NULL AND (expires_at IS NULL OR expires_at > ?2)",
+                crate::dbapi::params![code, now_ms()],
+                |r| r.get::<_, i64>(0),
+            )
+        })
+        .map(|n| n > 0)
+        .unwrap_or(false)
+}
+
 // ───────────────────────────── landing page ─────────────────────────────
 
 pub async fn landing(
@@ -25,12 +75,15 @@ pub async fn landing(
         .and_then(|u| default_workspace_slug(&state.db, u))
         .map(|slug| format!("/{slug}/links"));
     let page = q_get(&q, "page").unwrap_or_default();
+    // Even when UNIGO_DISABLE_SIGNUPS=1, an empty database still exposes
+    // sign-up so the first administrator can bootstrap the instance.
+    let signups_closed = state.config.disable_signups && users_exist(&state);
     let extra = json!({
         "user": user,
         "dashboard_url": dashboard_url,
         "default_domain": state.config.default_domain,
         "kv": state.kv.status(),
-        "signups_disabled": state.config.disable_signups,
+        "signups_disabled": signups_closed,
         "page": page,
     });
     render_full(&state, &headers, "landing.html", extra)
@@ -53,13 +106,18 @@ pub async fn login_page(
         _ => None,
     };
     let next = q_get(&q, "next").unwrap_or_default();
+    let has_users = users_exist(&state);
+    let invite_ok = invite_allows_signup(&state, &next);
+    let signups_closed = state.config.disable_signups && has_users && !invite_ok;
     let extra = json!({
         "user": null,
         "error": error,
         "next": next,
         "mode": "login",
         "email": q_get(&q, "email").unwrap_or_default(),
-        "disable_signups": state.config.disable_signups,
+        "disable_signups": signups_closed,
+        "needs_setup": !has_users,
+        "invite_signup": invite_ok && state.config.disable_signups,
     });
     render_full(&state, &headers, "pages/login.html", extra)
 }
@@ -165,6 +223,9 @@ pub async fn register_page(
         return Ok(redirect_response("/", None, None));
     }
     let next = q_get(&q, "next").unwrap_or_default();
+    let has_users = users_exist(&state);
+    let invite_ok = invite_allows_signup(&state, &next);
+    let signups_closed = state.config.disable_signups && has_users && !invite_ok;
     let extra = json!({
         "user": null,
         "error": null,
@@ -173,7 +234,9 @@ pub async fn register_page(
         "name": "",
         "email": q_get(&q, "email").unwrap_or_default(),
         "workspace_name": "",
-        "disable_signups": state.config.disable_signups,
+        "disable_signups": signups_closed,
+        "needs_setup": !has_users,
+        "invite_signup": invite_ok && state.config.disable_signups,
     });
     render_full(&state, &headers, "pages/register.html", extra)
 }
@@ -198,6 +261,15 @@ pub async fn register_post(
     };
     let next = form.str("next");
 
+    // Signup policy:
+    // - If public signups are disabled and at least one account exists, only
+    //   registration bound to a pending workspace invite is allowed.
+    // - On an empty database the first administrator can always be created,
+    //   even when UNIGO_DISABLE_SIGNUPS=1 is set from the start.
+    let has_users = users_exist(&state);
+    let invite_ok = invite_allows_signup(&state, &next);
+    let signups_closed = state.config.disable_signups && has_users && !invite_ok;
+
     let render_error = |state: &SharedState, headers: &HeaderMap, msg: &str| -> AppResult<Response> {
         render_full(
             state,
@@ -211,12 +283,14 @@ pub async fn register_post(
                 "name": name,
                 "email": email,
                 "workspace_name": workspace_name,
-                "disable_signups": state.config.disable_signups,
+                "disable_signups": signups_closed,
+                "needs_setup": !has_users,
+                "invite_signup": invite_ok && state.config.disable_signups,
             }),
         )
     };
 
-    if state.config.disable_signups {
+    if signups_closed {
         return render_error(&state, &headers, "Signups are disabled on this UniGo instance.");
     }
     if !crate::ratelimit::allow_register(&state.kv, &ip).await {
@@ -258,14 +332,26 @@ pub async fn register_post(
     };
     let user_id = new_id("usr");
     let now = now_ms();
+    // When signups are closed (and this isn't an invite-bound registration),
+    // make the "first user only" rule atomic so concurrent requests can't both
+    // create an account on an empty instance.
+    let first_user_only = if state.config.disable_signups && !invite_ok { 1i64 } else { 0i64 };
     let inserted = state.db.with(|c| {
         c.execute(
-            "INSERT INTO users (id, name, email, password_hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-            crate::dbapi::params![user_id, name, email, password_hash, now],
+            "INSERT INTO users (id, name, email, password_hash, created_at)
+             SELECT ?1, ?2, ?3, ?4, ?5
+             WHERE ?6 = 0 OR NOT EXISTS (SELECT 1 FROM users)",
+            crate::dbapi::params![user_id, name, email, password_hash, now, first_user_only],
         )
     });
-    if let Err(e) = inserted {
-        return render_error(&state, &headers, &format!("Could not create your account: {e}"));
+    match inserted {
+        Ok(0) => {
+            return render_error(&state, &headers, "Signups are disabled on this UniGo instance.");
+        }
+        Err(e) => {
+            return render_error(&state, &headers, &format!("Could not create your account: {e}"));
+        }
+        Ok(_) => {}
     }
 
     match super::workspaces::create_workspace(
@@ -460,5 +546,31 @@ fn status_page(
             resp
         }
         Err(e) => e.into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::invite_code_from_next;
+
+    #[test]
+    fn invite_next_paths_are_parsed_safely() {
+        assert_eq!(
+            invite_code_from_next("/invites/AbCdEf1234567890Xyz_-").as_deref(),
+            Some("AbCdEf1234567890Xyz_-")
+        );
+        assert_eq!(
+            invite_code_from_next("/invites/AbCdEf1234567890?x=1#frag").as_deref(),
+            Some("AbCdEf1234567890")
+        );
+        assert_eq!(invite_code_from_next("/invites/short"), None);
+        assert_eq!(invite_code_from_next("/invites/"), None);
+        assert_eq!(invite_code_from_next("/invites/bad code with spaces"), None);
+        assert_eq!(
+            invite_code_from_next("https://evil.example/invites/AbCdEf1234567890"),
+            None
+        );
+        assert_eq!(invite_code_from_next("/login"), None);
+        assert_eq!(invite_code_from_next(""), None);
     }
 }

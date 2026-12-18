@@ -1,6 +1,6 @@
 {% extends "layout/public.html" %}
 {% import "_icons.html" as icons %}
-{% block title %}Create your account · UniGo{% endblock %}
+{% block title %}{{ 'Create the first administrator account' if needs_setup else 'Create your account' }} · UniGo{% endblock %}
 {% block content %}
 <div class="auth-wrap">
   <div class="auth-top">
@@ -16,8 +16,8 @@
   <main class="auth-main">
     <div class="auth-box wide">
       <div class="auth-head">
-        <h1>Create your UniGo account</h1>
-        <p>Start shortening, sharing and measuring links in minutes.</p>
+        <h1>{% if needs_setup %}Create the first administrator account{% else %}Create your UniGo account{% endif %}</h1>
+        <p>{% if needs_setup %}No accounts exist yet. This first account becomes the instance administrator and gets its own workspace.{% elif invite_signup %}You've been invited to join a workspace — create your account to accept.{% else %}Start shortening, sharing and measuring links in minutes.{% endif %}</p>
       </div>
       {% if disable_signups %}
       <div class="auth-card text-center">
@@ -27,6 +27,11 @@
       </div>
       {% else %}
       <div class="auth-card">
+        {% if needs_setup %}
+        <div class="form-info mb-4">{{ icons.icon("shield-check") }} <span>First-run setup: the account you create becomes the instance administrator.</span></div>
+        {% elif invite_signup %}
+        <div class="form-info mb-4">{{ icons.icon("mail") }} <span>You have a pending workspace invite. Create your account to accept it.</span></div>
+        {% endif %}
         {% if error %}
         <div class="form-error mb-4">{{ icons.icon("alert") }} <span>{{ error }}</span></div>
         {% endif %}

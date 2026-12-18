@@ -36,10 +36,11 @@ GitHub Actions, no container registry and no external database are required.
 5. Check `https://links.example.com/health` — it should return
    `"status":"ok"`, `"databaseEngine":"libsql"`, `"databaseMode":"local"` and
    `"backend":"valkey"`.
-6. Open the site and create your owner account. To make the instance
-   invite-only afterwards, set `UNIGO_DISABLE_SIGNUPS=1` in Dokploy's
-   environment panel and redeploy; existing users can still log in and invite
-   links keep working.
+6. Open the site and create your owner account. You can set
+   `UNIGO_DISABLE_SIGNUPS=1` before or after first login: on an empty database
+   `/register` still lets you create the first administrator atomically, then
+   public sign-up closes automatically. Pending workspace invite links still
+   let invited people create an account through the invite flow.
 
 ### Using a prebuilt image instead (built on your machine)
 
