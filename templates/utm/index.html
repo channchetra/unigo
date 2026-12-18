@@ -1,0 +1,59 @@
+{% extends "layout/app.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}UTM Templates · {{ ws.name }}{% endblock %}
+{% block topbar_left %}<span class="topbar-title">UTM Templates</span>{% endblock %}
+{% block topbar_actions %}
+<button type="button" class="btn btn-primary btn-sm" hx-get="/{{ ws.slug }}/utm/new" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("plus") }} Create template</button>
+{% endblock %}
+{% block content %}
+<div class="page-head" style="margin-top:2px">
+  <div>
+    <h1>UTM Templates</h1>
+    <p class="sub">Save your standard UTM parameter sets once, then apply them from the link builder in one click. <span class="text-muted">{{ usage.utm_templates|num }} / {{ limits.utm_templates|num }} used</span></p>
+  </div>
+</div>
+{% if templates|length == 0 %}
+<div class="empty-state">
+  <span class="empty-icon">{{ icons.icon("utm") }}</span>
+  <h3>No UTM templates yet</h3>
+  <p>Create templates for your recurring channels — newsletters, social posts, partner links — so every link uses clean, consistent campaign parameters.</p>
+  <button type="button" class="btn btn-primary" hx-get="/{{ ws.slug }}/utm/new" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("plus") }} Create template</button>
+</div>
+{% else %}
+<div class="grid-cards">
+  {% for t in templates %}
+  <div class="entity-card">
+    <div class="entity-top">
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="entity-icon">{{ icons.icon("utm") }}</span>
+        <div class="min-w-0">
+          <div class="entity-title">{{ t.name }}</div>
+          <div class="entity-meta mt-1">Created {{ t.created_at|fdate }}</div>
+        </div>
+      </div>
+      <div class="dropdown">
+        <button type="button" class="btn btn-ghost btn-icon btn-sm" data-menu-toggle aria-label="Template actions">{{ icons.icon("dots") }}</button>
+        <div class="menu">
+          <button type="button" class="menu-item" hx-get="/{{ ws.slug }}/utm/edit?id={{ t.id }}" hx-target="#modal-root" hx-swap="innerHTML" data-menu-close>{{ icons.icon("pencil") }} Edit template</button>
+          <div class="menu-sep"></div>
+          <button type="button" class="menu-item danger" hx-post="/{{ ws.slug }}/utm/{{ t.id }}/delete" hx-swap="none" hx-confirm="Delete the template “{{ t.name }}”?" data-menu-close>{{ icons.icon("trash") }} Delete template</button>
+        </div>
+      </div>
+    </div>
+    <div class="flex flex-wrap gap-1.5" style="gap:6px">
+      {% if t.utm_source %}<span class="scope-chip">source: {{ t.utm_source }}</span>{% endif %}
+      {% if t.utm_medium %}<span class="scope-chip">medium: {{ t.utm_medium }}</span>{% endif %}
+      {% if t.utm_campaign %}<span class="scope-chip">campaign: {{ t.utm_campaign }}</span>{% endif %}
+      {% if t.utm_term %}<span class="scope-chip">term: {{ t.utm_term }}</span>{% endif %}
+      {% if t.utm_content %}<span class="scope-chip">content: {{ t.utm_content }}</span>{% endif %}
+      {% if t.ref_param %}<span class="scope-chip">ref: {{ t.ref_param }}</span>{% endif %}
+    </div>
+    <div class="entity-foot">
+      <span class="entity-meta">{{ icons.icon("utm") }} Apply from the link builder</span>
+      <button type="button" class="btn btn-secondary btn-sm" hx-get="/{{ ws.slug }}/utm/edit?id={{ t.id }}" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("pencil") }} Edit</button>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

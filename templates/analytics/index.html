@@ -1,0 +1,119 @@
+{% extends "layout/app.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}Analytics · {{ ws.name }}{% endblock %}
+{% block topbar_left %}<span class="topbar-title">Analytics</span>{% endblock %}
+{% block topbar_actions %}
+<a class="btn btn-secondary btn-sm" href="/{{ ws.slug }}/events">{{ icons.icon("cursor") }} Events</a>
+<button type="button" class="btn btn-primary btn-sm" hx-get="/{{ ws.slug }}/links/new" hx-target="#modal-root" hx-swap="innerHTML" data-open-builder data-builder-base="/{{ ws.slug }}/links/new">{{ icons.icon("plus") }} Create link</button>
+{% endblock %}
+{% block content %}
+<form id="analytics-filters" method="get" action="/{{ ws.slug }}/analytics"
+      hx-get="/{{ ws.slug }}/analytics" hx-target="#analytics-content" hx-select="#analytics-content" hx-swap="outerHTML" hx-push-url="true" hx-trigger="submit, change">
+  <input type="hidden" name="interval" value="{{ f.interval }}">
+  <div class="filter-panel">
+    <div class="filter-row">
+      <div class="filter-field" style="flex: 1.5 1 200px">
+        <label for="fl-link">Link</label>
+        <select class="select" id="fl-link" name="link_id">
+          <option value="">All links</option>
+          {% for l in options.links %}<option value="{{ l.id }}" {% if f.link_id == l.id %}selected{% endif %}>{{ l.label }}{% if l.title %} · {{ l.title|truncate_mid(30) }}{% endif %}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="filter-field">
+        <label for="fl-domain">Domain</label>
+        <select class="select" id="fl-domain" name="domain">
+          <option value="">All domains</option>
+          {% for d in options.domains %}<option value="{{ d }}" {% if f.domain == d %}selected{% endif %}>{{ d }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="filter-field">
+        <label for="fl-tag">Tag</label>
+        <select class="select" id="fl-tag" name="tag">
+          <option value="">All tags</option>
+          {% for t in options.tags %}<option value="{{ t.id }}" {% if f.tag == t.id %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="filter-field">
+        <label for="fl-folder">Folder</label>
+        <select class="select" id="fl-folder" name="folder">
+          <option value="">All folders</option>
+          {% for fo in options.folders %}<option value="{{ fo.id }}" {% if f.folder == fo.id %}selected{% endif %}>{{ fo.name }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+    <details class="filter-details mt-3" {% if f.country or f.city or f.region or f.device or f.browser or f.os or f.referrer or f.trigger or f.from or f.to %}open{% endif %}>
+      <summary>{{ icons.icon("filter") }} More filters · location, device, referrer &amp; custom dates</summary>
+      <div class="filter-row">
+        <div class="filter-field">
+          <label for="fl-country">Country</label>
+          <select class="select" id="fl-country" name="country">
+            <option value="">Any country</option>
+            {% for c in options.countries %}<option value="{{ c }}" {% if f.country == c %}selected{% endif %}>{{ c }} · {{ c|country }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="fl-device">Device</label>
+          <select class="select" id="fl-device" name="device">
+            <option value="">Any device</option>
+            {% for d in options.devices %}<option value="{{ d }}" {% if f.device == d %}selected{% endif %}>{{ d }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="fl-browser">Browser</label>
+          <select class="select" id="fl-browser" name="browser">
+            <option value="">Any browser</option>
+            {% for b in options.browsers %}<option value="{{ b }}" {% if f.browser == b %}selected{% endif %}>{{ b }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="fl-os">Operating system</label>
+          <select class="select" id="fl-os" name="os">
+            <option value="">Any OS</option>
+            {% for o in options.oses %}<option value="{{ o }}" {% if f.os == o %}selected{% endif %}>{{ o }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="fl-trigger">Trigger</label>
+          <select class="select" id="fl-trigger" name="trigger">
+            <option value="">Any trigger</option>
+            {% for t in options.triggers %}<option value="{{ t }}" {% if f.trigger == t %}selected{% endif %}>{{ 'QR scan' if t == 'qr' else 'Link click' }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="fl-referrer">Referrer domain</label>
+          <input class="input" id="fl-referrer" name="referrer" value="{{ f.referrer }}" placeholder="e.g. google.com">
+        </div>
+        <div class="filter-field">
+          <label for="fl-city">City</label>
+          <input class="input" id="fl-city" name="city" value="{{ f.city }}" placeholder="e.g. London">
+        </div>
+        <div class="filter-field">
+          <label for="fl-region">Region</label>
+          <input class="input" id="fl-region" name="region" value="{{ f.region }}" placeholder="e.g. California">
+        </div>
+        <div class="filter-field narrow">
+          <label for="fl-from">From (UTC)</label>
+          <input class="input" id="fl-from" name="from" type="date" value="{{ f.from }}">
+        </div>
+        <div class="filter-field narrow">
+          <label for="fl-to">To (UTC)</label>
+          <input class="input" id="fl-to" name="to" type="date" value="{{ f.to }}">
+        </div>
+      </div>
+    </details>
+    <div class="flex items-center justify-between gap-2 mt-3 flex-wrap">
+      <div class="flex items-center gap-2 flex-wrap">
+        {% if f.active_count > 0 %}
+        <span class="badge badge-blue">{{ f.active_count }} filter{{ '' if f.active_count == 1 else 's' }} active</span>
+        <a class="btn btn-ghost btn-sm" href="/{{ ws.slug }}/analytics">{{ icons.icon("x") }} Clear filters</a>
+        {% endif %}
+        <button type="submit" class="btn btn-secondary btn-sm">{{ icons.icon("refresh") }} Apply</button>
+      </div>
+      <span class="text-xs text-muted">Filters auto-apply on change · times in UTC</span>
+    </div>
+  </div>
+  <div id="analytics-content">
+    {% include "analytics/_content.html" %}
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,117 @@
+{% extends "layout/app.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}Members · {{ ws.name }}{% endblock %}
+{% block topbar_left %}<span class="topbar-title">Members</span>{% endblock %}
+{% block content %}
+<div class="page-head" style="margin-top:2px">
+  <div>
+    <h1>Members</h1>
+    <p class="sub">Collaborate on links and analytics. Invites are shareable links valid for 7 days — no email service required.</p>
+  </div>
+</div>
+<div class="settings-layout">
+  <div class="settings-card" style="padding:0;overflow:visible">
+    <div class="card-header" style="padding:16px 20px">
+      <div>
+        <div class="card-title">Workspace members</div>
+        <div class="card-sub">{{ members|length }} of {{ member_limit }} seats used on the {{ plan_def.name }} plan</div>
+      </div>
+      <span class="badge badge-gray">{{ icons.icon("users") }} {{ members|length }} / {{ member_limit }}</span>
+    </div>
+    <div class="members-list">
+      {% for m in members %}
+      <div class="member-row">
+        <div class="member-info">
+          {% if m.avatar_url %}
+          <span class="avatar"><img src="{{ m.avatar_url }}" alt="" onerror="this.parentElement.textContent='{{ m.name|initials }}'"></span>
+          {% else %}
+          <span class="avatar g{{ loop.index0 % 6 + 1 }}">{{ m.name|initials }}</span>
+          {% endif %}
+          <div class="min-w-0">
+            <div class="member-name">{{ m.name }} {% if m.user_id == user.id %}<span class="text-xs text-subtle" style="font-weight:400">(you)</span>{% endif %}</div>
+            <div class="member-email">{{ m.email }} · joined {{ m.created_at|fdate }}</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          {% if m.role == 'owner' %}
+            <span class="badge badge-inverted">{{ icons.icon("star") }} Owner</span>
+          {% else %}
+            {% if is_owner %}
+            <form hx-post="/{{ ws.slug }}/settings/members/{{ m.user_id }}/role" hx-swap="none" method="post" action="/{{ ws.slug }}/settings/members/{{ m.user_id }}/role">
+              <select name="role" class="select sm" style="width:auto" aria-label="Role for {{ m.name }}" onchange="this.form.requestSubmit()">
+                <option value="admin" {% if m.role == 'admin' %}selected{% endif %}>Admin</option>
+                <option value="member" {% if m.role == 'member' %}selected{% endif %}>Member</option>
+              </select>
+            </form>
+            {% else %}
+            <span class="badge badge-gray">{{ m.role|capitalize }}</span>
+            {% endif %}
+            {% if is_manager and (is_owner or m.role == 'member') %}
+            <button type="button" class="btn btn-danger-ghost btn-sm" hx-post="/{{ ws.slug }}/settings/members/{{ m.user_id }}/remove" hx-swap="none" hx-confirm="Remove {{ m.name }} from {{ ws.name }}?">{{ icons.icon("trash") }} Remove</button>
+            {% endif %}
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if is_manager %}
+  <div class="settings-card">
+    <h2>Invite people</h2>
+    <p class="desc">Create invite links and share them however you like. Whoever opens an invite link can join this workspace with the role you choose.</p>
+    <form class="mt-4" hx-post="/{{ ws.slug }}/settings/members/invite" hx-swap="none" method="post" action="/{{ ws.slug }}/settings/members/invite">
+      <div class="form-grid-2" style="align-items:end">
+        <div>
+          <label class="label" for="inv-email">Email <span class="optional">· optional</span></label>
+          <input class="input" id="inv-email" name="email" type="email" placeholder="teammate@company.com">
+        </div>
+        <div>
+          <label class="label" for="inv-role">Role</label>
+          <select class="select" id="inv-role" name="role">
+            <option value="member">Member — manage links &amp; view analytics</option>
+            {% if is_owner %}<option value="admin">Admin — manage settings, members &amp; domains</option>{% endif %}
+          </select>
+        </div>
+      </div>
+      <div class="form-actions" style="justify-content:flex-start">
+        <button type="submit" class="btn btn-primary">{{ icons.icon("plus") }} Create invite link</button>
+        <span class="text-xs text-subtle">The email is just a label for your reference.</span>
+      </div>
+    </form>
+
+    {% if invites|length > 0 %}
+    <div class="divider"></div>
+    <div class="section-label"><span>Pending invite links</span><span>{{ invites|length }} active</span></div>
+    <div class="flex flex-col gap-3">
+      {% for inv in invites %}
+      <div>
+        <div class="invite-link-box">
+          <span>{{ app_url }}/invites/{{ inv.code }}</span>
+          <button type="button" class="copy-btn" data-copy="{{ app_url }}/invites/{{ inv.code }}" data-copy-msg="Invite link copied" aria-label="Copy invite link">{{ icons.icon("copy") }}</button>
+        </div>
+        <div class="flex items-center justify-between gap-2 mt-2 flex-wrap">
+          <span class="text-xs text-subtle">
+            <span class="badge badge-gray">{{ inv.role }}</span>
+            {% if inv.email %} · for {{ inv.email }}{% endif %}
+            · expires {{ inv.expires_at|fdate if inv.expires_at else "never" }}
+          </span>
+          <button type="button" class="btn btn-ghost btn-sm" hx-post="/{{ ws.slug }}/settings/invites/{{ inv.id }}/revoke" hx-swap="none" hx-confirm="Revoke this invite link?">Revoke</button>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="settings-card">
+    <h2>Roles explained</h2>
+    <div class="usage-list mt-4">
+      <div class="usage-row-top" style="margin-bottom:0"><span class="name">{{ icons.icon("star") }} Owner</span><span class="val">Full control, billing/plan, can delete the workspace</span></div>
+      <div class="usage-row-top" style="margin-bottom:0"><span class="name">{{ icons.icon("shield") }} Admin</span><span class="val">Manage links, domains, members, API keys &amp; webhooks</span></div>
+      <div class="usage-row-top" style="margin-bottom:0"><span class="name">{{ icons.icon("user") }} Member</span><span class="val">Create &amp; edit links, view analytics, manage library</span></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

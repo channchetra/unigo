@@ -1,0 +1,103 @@
+{% extends "layout/app.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}Account settings · UniGo{% endblock %}
+{% block topbar_left %}<span class="topbar-title">Account</span>{% endblock %}
+{% block content %}
+<div class="page-head" style="margin-top:2px">
+  <div>
+    <h1>Account settings</h1>
+    <p class="sub">Manage your profile, password, appearance and workspaces.</p>
+  </div>
+</div>
+<div class="settings-layout">
+  <div class="settings-card">
+    <h2>Profile</h2>
+    <p class="desc">Your name and email identify you across every workspace you belong to.</p>
+    {% if errors is defined and errors|length > 0 %}
+    <div class="form-error mt-4">{{ icons.icon("alert") }}<div>{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div></div>
+    {% endif %}
+    <form class="mt-5" method="post" action="/account/settings">
+      <div class="form-grid-2">
+        <div class="field">
+          <label class="label" for="ac-name">Full name</label>
+          <input class="input" id="ac-name" name="name" value="{{ form.name }}" maxlength="80" required>
+        </div>
+        <div class="field">
+          <label class="label" for="ac-email">Email address</label>
+          <input class="input" id="ac-email" name="email" type="email" value="{{ form.email }}" required>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="ac-avatar">Avatar URL <span class="optional">· optional</span></label>
+        <input class="input mono" id="ac-avatar" name="avatar_url" value="{{ form.avatar_url }}" placeholder="https://example.com/avatar.png">
+        <p class="hint">Leave blank to use your initials on a gradient.</p>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">{{ icons.icon("save") }} Save profile</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="settings-card">
+    <h2>Password</h2>
+    <p class="desc">Changing your password signs out all other sessions. You'll stay signed in here.</p>
+    <form class="mt-5" method="post" action="/account/settings/password">
+      <div class="field">
+        <label class="label" for="ac-current">Current password</label>
+        <div class="pw-wrap">
+          <input class="input" id="ac-current" name="current_password" type="password" autocomplete="current-password" required>
+          <button type="button" class="pw-toggle" data-pw-toggle aria-label="Show password">{{ icons.icon("eye") }}</button>
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="field">
+          <label class="label" for="ac-new">New password</label>
+          <input class="input" id="ac-new" name="new_password" type="password" minlength="8" autocomplete="new-password" required>
+        </div>
+        <div class="field">
+          <label class="label" for="ac-confirm">Confirm new password</label>
+          <input class="input" id="ac-confirm" name="confirm_password" type="password" minlength="8" autocomplete="new-password" required>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">{{ icons.icon("lock") }} Update password</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="settings-card">
+    <h2>Appearance</h2>
+    <p class="desc">Choose how UniGo looks on this device. “Auto” follows your system preference.</p>
+    <div class="flex flex-wrap gap-2 mt-4">
+      <button type="button" class="btn btn-secondary" data-theme-set="light">{{ icons.icon("sun") }} Light</button>
+      <button type="button" class="btn btn-secondary" data-theme-set="dark">{{ icons.icon("moon") }} Dark</button>
+      <button type="button" class="btn btn-secondary" data-theme-set="system">{{ icons.icon("monitor") }} Auto (system)</button>
+    </div>
+  </div>
+
+  <div class="settings-card">
+    <h2>Your workspaces</h2>
+    <p class="desc">You're a member of {{ workspaces|length }} {{ workspaces|length|plural("workspace") }}. Switch or create workspaces from the workspace menu in the sidebar.</p>
+    <div class="members-list mt-4" style="border:1px solid var(--border-subtle);border-radius:10px;overflow:hidden">
+      {% for w in workspaces %}
+      <div class="member-row" style="padding:11px 14px">
+        <div class="member-info">
+          {% if w.logo_url %}<span class="avatar sm"><img src="{{ w.logo_url }}" alt="" onerror="this.parentElement.textContent='{{ w.name|initials }}'"></span>{% else %}<span class="avatar sm g{{ loop.index0 % 6 + 1 }}">{{ w.name|initials }}</span>{% endif %}
+          <div class="min-w-0">
+            <div class="member-name">{{ w.name }}</div>
+            <div class="member-email">/{{ w.slug }} · {{ w.role|capitalize }}</div>
+          </div>
+        </div>
+        <a class="btn btn-secondary btn-sm" href="/{{ w.slug }}/links">Open {{ icons.icon("arrow-right") }}</a>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="divider"></div>
+    <div class="usage-list">
+      <div class="usage-row-top" style="margin-bottom:0"><span class="name">{{ icons.icon("mail") }} Account email</span><span class="val">{{ user.email }}</span></div>
+      <div class="usage-row-top" style="margin-bottom:0"><span class="name">{{ icons.icon("calendar") }} Member since</span><span class="val">{{ member_since|fdate }}</span></div>
+      <div class="usage-row-top" style="margin-bottom:0"><span class="name">{{ icons.icon("hash") }} User ID</span><span class="val font-mono">{{ user.id }}</span></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% import "_icons.html" as icons %}
+<div class="modal-backdrop">
+  <div class="modal modal-md" role="dialog" aria-modal="true" aria-label="API key created">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">{{ icons.icon("check-circle") }} API key created</div>
+        <div class="modal-sub">{{ name }}</div>
+      </div>
+      <button type="button" class="btn btn-ghost btn-icon btn-sm" onclick="window.location.reload()" aria-label="Close">{{ icons.icon("x") }}</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-info mb-4">{{ icons.icon("alert") }} <span><strong>Copy this key now.</strong> For your security it won't be shown again — only a hash is stored on the server.</span></div>
+      <div class="secret-box mb-4" style="padding:11px 12px;font-size:12.5px">
+        <code>{{ token }}</code>
+        <button type="button" class="copy-btn" data-copy="{{ token }}" data-copy-msg="API key copied" aria-label="Copy API key">{{ icons.icon("copy") }}</button>
+      </div>
+      <div class="section-label"><span>Try it out</span><span>links.read + links.write + analytics.read</span></div>
+      <div class="code-block-wrap">
+        <button type="button" class="copy-btn" data-copy="curl {{ app_url }}/api/v1/links -H 'Authorization: Bearer {{ token }}'" aria-label="Copy command">{{ icons.icon("copy") }}</button>
+        <pre class="code-block">curl {{ app_url }}/api/v1/links \
+  -H "Authorization: Bearer {{ token }}"</pre>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <span class="text-xs text-subtle">Click “Done” once you've saved the key</span>
+      <button type="button" class="btn btn-primary" onclick="window.location.reload()">Done</button>
+    </div>
+  </div>
+</div>

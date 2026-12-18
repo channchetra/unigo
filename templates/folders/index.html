@@ -1,0 +1,53 @@
+{% extends "layout/app.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}Folders · {{ ws.name }}{% endblock %}
+{% block topbar_left %}<span class="topbar-title">Folders</span>{% endblock %}
+{% block topbar_actions %}
+<button type="button" class="btn btn-primary btn-sm" hx-get="/{{ ws.slug }}/folders/new" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("plus") }} Create folder</button>
+{% endblock %}
+{% block content %}
+<div class="page-head" style="margin-top:2px">
+  <div>
+    <h1>Folders</h1>
+    <p class="sub">Group related links into folders for cleaner campaigns and easier sharing. <span class="text-muted">{{ usage.folders|num }} / {{ limits.folders|num }} used</span></p>
+  </div>
+</div>
+{% if folders|length == 0 %}
+<div class="empty-state">
+  <span class="empty-icon">{{ icons.icon("folder") }}</span>
+  <h3>No folders yet</h3>
+  <p>Folders keep large link libraries tidy — put all links for a launch or client in one place, then filter analytics by folder.</p>
+  <button type="button" class="btn btn-primary" hx-get="/{{ ws.slug }}/folders/new" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("plus") }} Create folder</button>
+</div>
+{% else %}
+<div class="grid-cards">
+  {% for f in folders %}
+  <div class="entity-card">
+    <div class="entity-top">
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="entity-icon">{{ icons.icon("folder") }}</span>
+        <div class="min-w-0">
+          <div class="entity-title">{{ f.name }}</div>
+          <div class="entity-meta mt-1">Created {{ f.created_at|fdate }}</div>
+        </div>
+      </div>
+      <div class="dropdown">
+        <button type="button" class="btn btn-ghost btn-icon btn-sm" data-menu-toggle aria-label="Folder actions">{{ icons.icon("dots") }}</button>
+        <div class="menu">
+          <a class="menu-item" href="/{{ ws.slug }}/links?folder={{ f.id }}" data-menu-close>{{ icons.icon("link") }} View links</a>
+          <button type="button" class="menu-item" hx-get="/{{ ws.slug }}/folders/edit?id={{ f.id }}" hx-target="#modal-root" hx-swap="innerHTML" data-menu-close>{{ icons.icon("pencil") }} Edit folder</button>
+          <div class="menu-sep"></div>
+          <button type="button" class="menu-item danger" hx-post="/{{ ws.slug }}/folders/{{ f.id }}/delete" hx-swap="none" hx-confirm="Delete the folder “{{ f.name }}”? Its links stay in your workspace without a folder." data-menu-close>{{ icons.icon("trash") }} Delete folder</button>
+        </div>
+      </div>
+    </div>
+    <div class="entity-desc">{{ f.description or 'No description added.' }}</div>
+    <div class="entity-foot">
+      <span class="entity-meta">{{ icons.icon("link") }} {{ f.link_count }} {{ f.link_count|plural("link") }}</span>
+      <a class="btn btn-secondary btn-sm" href="/{{ ws.slug }}/links?folder={{ f.id }}">Open folder {{ icons.icon("arrow-right") }}</a>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

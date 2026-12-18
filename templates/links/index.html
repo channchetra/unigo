@@ -1,0 +1,116 @@
+{% extends "layout/app.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}Links · {{ ws.name }}{% endblock %}
+{% block topbar_actions %}
+<button type="button" class="btn btn-primary btn-sm" id="create-link-btn"
+        hx-get="/{{ ws.slug }}/links/new" hx-target="#modal-root" hx-swap="innerHTML"
+        data-open-builder data-builder-base="/{{ ws.slug }}/links/new">
+  {{ icons.icon("plus") }} Create link <kbd>C</kbd>
+</button>
+{% endblock %}
+{% block content %}
+<form id="links-filters" class="toolbar" hx-get="/{{ ws.slug }}/links" hx-target="#links-list" hx-select="#links-list" hx-swap="outerHTML" hx-push-url="true">
+  <div class="toolbar-left">
+    <div class="search-box">
+      {{ icons.icon("search") }}
+      <input class="input" type="search" name="search" value="{{ filters.search }}" placeholder="Search links..." aria-label="Search links" data-search-input
+             hx-get="/{{ ws.slug }}/links" hx-include="#links-filters" hx-target="#links-list" hx-select="#links-list" hx-swap="outerHTML" hx-push-url="true" hx-trigger="input changed delay:320ms, search">
+    </div>
+    <select name="domain" class="select sm" style="width:auto" aria-label="Filter by domain" data-autosubmit>
+      <option value="">All domains</option>
+      {% for d in domains %}<option value="{{ d }}" {% if filters.domain == d %}selected{% endif %}>{{ d }}</option>{% endfor %}
+    </select>
+    <select name="tag" class="select sm" style="width:auto" aria-label="Filter by tag" data-autosubmit>
+      <option value="">All tags</option>
+      {% for t in tags %}<option value="{{ t.id }}" {% if filters.tag == t.id %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
+    </select>
+    <select name="folder" class="select sm" style="width:auto" aria-label="Filter by folder" data-autosubmit>
+      <option value="">All folders</option>
+      {% for f in folders %}<option value="{{ f.id }}" {% if filters.folder == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+    </select>
+    <select name="sort" class="select sm" style="width:auto" aria-label="Sort links" data-autosubmit>
+      <option value="newest" {% if filters.sort == 'newest' %}selected{% endif %}>Newest first</option>
+      <option value="oldest" {% if filters.sort == 'oldest' %}selected{% endif %}>Oldest first</option>
+      <option value="clicks" {% if filters.sort == 'clicks' %}selected{% endif %}>Most clicked</option>
+      <option value="leads" {% if filters.sort == 'leads' %}selected{% endif %}>Most leads</option>
+      <option value="updated" {% if filters.sort == 'updated' %}selected{% endif %}>Recently updated</option>
+    </select>
+    <input type="hidden" name="archived" value="{{ '1' if filters.archived else '0' }}">
+  </div>
+  <div class="toolbar-right">
+    <a class="filter-btn {% if not filters.archived %}active{% endif %}" href="/{{ ws.slug }}/links" title="Active links">{{ icons.icon("link") }} Links <span class="count">{{ active_count }}</span></a>
+    <a class="filter-btn {% if filters.archived %}active{% endif %}" href="/{{ ws.slug }}/links?archived=1" title="Archived links">{{ icons.icon("archive") }} Archived <span class="count">{{ archived_count }}</span></a>
+    <div class="dropdown">
+      <button type="button" class="btn btn-secondary btn-icon" data-menu-toggle aria-label="More link options">{{ icons.icon("dots") }}</button>
+      <div class="menu">
+        <div class="menu-label">Import &amp; export</div>
+        <button type="button" class="menu-item" hx-get="/{{ ws.slug }}/links/import" hx-target="#modal-root" hx-swap="innerHTML" data-menu-close>{{ icons.icon("upload") }} Import from CSV</button>
+        <a class="menu-item" href="/{{ ws.slug }}/links/export">{{ icons.icon("download") }} Export links as CSV</a>
+        <div class="menu-sep"></div>
+        <a class="menu-item" href="/{{ ws.slug }}/links/new" hx-get="/{{ ws.slug }}/links/new" hx-target="#modal-root" hx-swap="innerHTML" data-menu-close>{{ icons.icon("plus") }} New link</a>
+      </div>
+    </div>
+  </div>
+</form>
+
+{% if has_filters %}
+<div class="active-filters">
+  {% if filters.search %}<span class="filter-pill">Search: “{{ filters.search }}”</span>{% endif %}
+  {% if filters.domain %}<span class="filter-pill">Domain: {{ filters.domain }}</span>{% endif %}
+  {% for t in tags %}{% if filters.tag == t.id %}<span class="filter-pill">Tag: {{ t.name }}</span>{% endif %}{% endfor %}
+  {% for f in folders %}{% if filters.folder == f.id %}<span class="filter-pill">Folder: {{ f.name }}</span>{% endif %}{% endfor %}
+  <a class="filter-pill" href="/{{ ws.slug }}/links{% if filters.archived %}?archived=1{% endif %}">Clear all {{ icons.icon("x") }}</a>
+</div>
+{% endif %}
+
+<div id="links-list">
+  {% if links|length == 0 %}
+    {% if has_filters %}
+    <div class="empty-state">
+      <span class="empty-icon">{{ icons.icon("search") }}</span>
+      <h3>No links match your filters</h3>
+      <p>Try a different search term or clear the active filters to see all of your links.</p>
+      <a class="btn btn-secondary" href="/{{ ws.slug }}/links{% if filters.archived %}?archived=1{% endif %}">Clear filters</a>
+    </div>
+    {% elif filters.archived %}
+    <div class="empty-state">
+      <span class="empty-icon">{{ icons.icon("archive") }}</span>
+      <h3>No archived links</h3>
+      <p>Links you archive will show up here. Archiving keeps a link's history while hiding it from your main list.</p>
+      <a class="btn btn-secondary" href="/{{ ws.slug }}/links">Back to links</a>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <span class="empty-icon">{{ icons.icon("link") }}</span>
+      <h3>Create your first short link</h3>
+      <p>Shorten a long URL, generate a QR code, protect it with a password, or target visitors by country and device — all from one link.</p>
+      <div class="flex items-center gap-2 flex-wrap justify-center">
+        <button type="button" class="btn btn-primary" hx-get="/{{ ws.slug }}/links/new" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("plus") }} Create link</button>
+        <button type="button" class="btn btn-secondary" hx-get="/{{ ws.slug }}/links/import" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("upload") }} Import CSV</button>
+      </div>
+      <p class="hint" style="margin-top:14px">Tip: press <span class="kbd subtle">C</span> anywhere to create a link, or paste any URL.</p>
+    </div>
+    {% endif %}
+  {% else %}
+    <div class="links-list">
+      {% for item in links %}
+        {% include "links/_card.html" %}
+      {% endfor %}
+    </div>
+    <div class="pagination">
+      <span>Showing {{ (page - 1) * 10 + 1 }}–{{ [page * 10, total]|min }} of {{ total }} {{ total|plural("link") }}</span>
+      <div class="pagination-btns">
+        {% if has_prev %}
+        <a class="btn btn-secondary btn-sm" href="/{{ ws.slug }}/links{{ query_suffix }}{% if query_suffix %}&{% else %}?{% endif %}page={{ prev_page }}"
+           hx-get="/{{ ws.slug }}/links{{ query_suffix }}{% if query_suffix %}&{% else %}?{% endif %}page={{ prev_page }}" hx-target="#links-list" hx-select="#links-list" hx-swap="outerHTML" hx-push-url="true">{{ icons.icon("chevron-left") }} Previous</a>
+        {% endif %}
+        <span class="page-info">Page {{ page }} of {{ total_pages }}</span>
+        {% if has_next %}
+        <a class="btn btn-secondary btn-sm" href="/{{ ws.slug }}/links{{ query_suffix }}{% if query_suffix %}&{% else %}?{% endif %}page={{ next_page }}"
+           hx-get="/{{ ws.slug }}/links{{ query_suffix }}{% if query_suffix %}&{% else %}?{% endif %}page={{ next_page }}" hx-target="#links-list" hx-select="#links-list" hx-swap="outerHTML" hx-push-url="true">Next {{ icons.icon("chevron-right") }}</a>
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

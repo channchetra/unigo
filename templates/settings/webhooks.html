@@ -1,0 +1,94 @@
+{% extends "layout/app.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}Webhooks · {{ ws.name }}{% endblock %}
+{% block topbar_left %}<span class="topbar-title">Webhooks</span>{% endblock %}
+{% block topbar_actions %}
+{% if is_manager %}
+<button type="button" class="btn btn-primary btn-sm" hx-get="/{{ ws.slug }}/settings/webhooks/new" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("plus") }} Create webhook</button>
+{% endif %}
+{% endblock %}
+{% block content %}
+<div class="page-head" style="margin-top:2px">
+  <div>
+    <h1>Webhooks</h1>
+    <p class="sub">Get notified in real time when links are created, clicked or deleted, and when conversions happen.</p>
+  </div>
+</div>
+
+{% if webhooks|length == 0 %}
+<div class="empty-state">
+  <span class="empty-icon">{{ icons.icon("webhook") }}</span>
+  <h3>No webhooks yet</h3>
+  <p>Connect UniGo to Zapier, n8n, Slack or your own backend. Each request is signed with HMAC-SHA256 so you can verify it really came from your instance.</p>
+  {% if is_manager %}<button type="button" class="btn btn-primary" hx-get="/{{ ws.slug }}/settings/webhooks/new" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("plus") }} Create webhook</button>{% endif %}
+</div>
+{% else %}
+<div class="settings-layout wide flex flex-col gap-4" style="display:flex">
+  {% for item in webhooks %}
+  {% set h = item.hook %}
+  <div class="settings-card">
+    <div class="flex items-start justify-between gap-3 flex-wrap">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h2 style="font-size:15px">{{ h.name }}</h2>
+          {% if h.disabled_at %}<span class="badge badge-red">{{ icons.icon("alert") }} Disabled after failures</span>
+          {% elif h.consecutive_failures > 0 %}<span class="badge badge-amber">{{ icons.icon("alert") }} {{ h.consecutive_failures }} failed {{ h.consecutive_failures|plural("delivery") }} in a row</span>
+          {% else %}<span class="badge badge-green">{{ icons.icon("check") }} Active</span>{% endif %}
+        </div>
+        <div class="token-key mt-2" style="word-break:break-all">{{ h.url }}</div>
+        <div class="wh-triggers">
+          {% for t in h.triggers %}<span class="scope-chip">{{ t }}</span>{% endfor %}
+        </div>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        {% if is_manager %}
+        <button type="button" class="btn btn-secondary btn-sm" hx-post="/{{ ws.slug }}/settings/webhooks/{{ h.id }}/test" hx-swap="none">{{ icons.icon("send") }} Send test</button>
+        <div class="dropdown">
+          <button type="button" class="btn btn-secondary btn-icon btn-sm" data-menu-toggle aria-label="Webhook actions">{{ icons.icon("dots") }}</button>
+          <div class="menu">
+            <button type="button" class="menu-item" hx-get="/{{ ws.slug }}/settings/webhooks/edit?id={{ h.id }}" hx-target="#modal-root" hx-swap="innerHTML" data-menu-close>{{ icons.icon("pencil") }} Edit webhook</button>
+            <button type="button" class="menu-item" hx-post="/{{ ws.slug }}/settings/webhooks/{{ h.id }}/test" hx-swap="none" data-menu-close>{{ icons.icon("send") }} Send test event</button>
+            <div class="menu-sep"></div>
+            <button type="button" class="menu-item danger" hx-post="/{{ ws.slug }}/settings/webhooks/{{ h.id }}/delete" hx-swap="none" hx-confirm="Delete the webhook “{{ h.name }}”?" data-menu-close>{{ icons.icon("trash") }} Delete webhook</button>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="flex flex-wrap gap-4 items-center justify-between">
+      <div class="min-w-0 grow" style="min-width:260px">
+        <div class="section-label" style="margin-bottom:4px"><span>Signing secret</span><span>HMAC-SHA256 · header X-Unigo-Signature: sha256=…</span></div>
+        <div class="secret-box">
+          <code>{{ h.secret }}</code>
+          <button type="button" class="copy-btn" data-copy="{{ h.secret }}" data-copy-msg="Signing secret copied" aria-label="Copy secret">{{ icons.icon("copy") }}</button>
+        </div>
+      </div>
+      <div class="text-xs text-subtle">
+        {% if h.last_delivery_at %}
+          Last delivery {{ h.last_delivery_at|timeago }}{% if h.last_status %} · HTTP {{ h.last_status }}{% endif %}
+        {% else %}No deliveries yet{% endif %}
+        · {{ h.delivery_count }} total
+      </div>
+    </div>
+
+    {% if item.deliveries|length > 0 %}
+    <div class="mt-4">
+      <div class="section-label"><span>Recent deliveries</span><span>last {{ item.deliveries|length }}</span></div>
+      {% for d in item.deliveries %}
+      <div class="wh-delivery">
+        {% if d.success %}<span class="ok">✓ {{ d.status_code or 200 }}</span>{% else %}<span class="fail">✕ {% if d.status_code %}{{ d.status_code }}{% else %}error{% endif %}</span>{% endif %}
+        <span class="scope-chip">{{ d.event }}</span>
+        <span>{{ d.duration_ms or 0 }} ms</span>
+        {% if d.error %}<span class="text-danger" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ d.error }}">{{ d.error }}</span>{% endif %}
+        <span class="ml-auto">{{ d.created_at|timeago }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

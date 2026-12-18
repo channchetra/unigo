@@ -1,0 +1,110 @@
+{% extends "layout/app.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}Domains · {{ ws.name }}{% endblock %}
+{% block topbar_left %}<span class="topbar-title">Domains</span>{% endblock %}
+{% block topbar_actions %}
+{% if is_manager %}
+<button type="button" class="btn btn-primary btn-sm" hx-get="/{{ ws.slug }}/domains/new" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("plus") }} Add domain</button>
+{% endif %}
+{% endblock %}
+{% block content %}
+<div class="page-head" style="margin-top:2px">
+  <div>
+    <h1>Domains</h1>
+    <p class="sub">Connect a custom domain to share short links that match your brand. Traffic is routed to the right workspace from the Host header.</p>
+  </div>
+</div>
+
+<div class="card card-pad mb-5" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+  <span class="entity-icon" style="width:44px;height:44px">{{ icons.icon("globe") }}</span>
+  <div class="grow min-w-0">
+    <div class="entity-title" style="font-size:15px">
+      {{ default_domain }}
+      <span class="badge badge-inverted">Default</span>
+      {% if is_primary_default %}<span class="badge badge-blue">Primary for new links</span>{% endif %}
+    </div>
+    <div class="entity-desc" style="-webkit-line-clamp:1;min-height:0;margin-top:3px">Your deployment's built-in short domain. Every workspace can create links on it — configure <code class="font-mono">UNIGO_DEFAULT_DOMAIN</code> to change it.</div>
+  </div>
+  {% if is_manager and not is_primary_default %}
+  <button type="button" class="btn btn-secondary btn-sm" hx-post="/{{ ws.slug }}/domains/default/primary" hx-swap="none">{{ icons.icon("star") }} Make primary</button>
+  {% endif %}
+</div>
+
+{% if domains|length == 0 %}
+<div class="empty-state">
+  <span class="empty-icon">{{ icons.icon("globe") }}</span>
+  <h3>Bring your own domain</h3>
+  <p>Add a domain like <span class="font-mono">go.yourbrand.com</span>, point a CNAME record at your UniGo server, and every link on that domain will be resolved and tracked automatically.</p>
+  {% if is_manager %}
+  <button type="button" class="btn btn-primary" hx-get="/{{ ws.slug }}/domains/new" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("plus") }} Add domain</button>
+  {% else %}
+  <span class="badge badge-gray">Ask a workspace admin to add a domain</span>
+  {% endif %}
+</div>
+{% else %}
+<div class="grid-cards two">
+  {% for d in domains %}
+  <div class="entity-card">
+    <div class="entity-top">
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="entity-icon">{{ icons.icon("globe") }}</span>
+        <div class="min-w-0">
+          <div class="entity-title" style="word-break:break-all">
+            {{ d.slug }}
+            {% if d.verified %}<span class="badge badge-green">{{ icons.icon("check") }} Active</span>{% else %}<span class="badge badge-amber">{{ icons.icon("clock") }} Pending DNS</span>{% endif %}
+            {% if ws.primary_domain == d.slug %}<span class="badge badge-blue">Primary</span>{% endif %}
+          </div>
+          <div class="entity-meta mt-1">{{ icons.icon("link") }} {{ d.link_count }} {{ d.link_count|plural("link") }} · added {{ d.created_at|fdate }}</div>
+        </div>
+      </div>
+      {% if is_manager %}
+      <div class="dropdown">
+        <button type="button" class="btn btn-ghost btn-icon btn-sm" data-menu-toggle aria-label="Domain actions">{{ icons.icon("dots") }}</button>
+        <div class="menu">
+          {% if not d.verified %}<button type="button" class="menu-item" hx-post="/{{ ws.slug }}/domains/{{ d.id }}/verify" hx-swap="none" data-menu-close>{{ icons.icon("shield-check") }} Verify domain</button>{% endif %}
+          {% if ws.primary_domain != d.slug %}<button type="button" class="menu-item" hx-post="/{{ ws.slug }}/domains/{{ d.id }}/primary" hx-swap="none" data-menu-close>{{ icons.icon("star") }} Set as primary</button>{% endif %}
+          <button type="button" class="menu-item" hx-get="/{{ ws.slug }}/domains/{{ d.id }}/edit" hx-target="#modal-root" hx-swap="innerHTML" data-menu-close>{{ icons.icon("gear") }} Error page redirects</button>
+          <div class="menu-sep"></div>
+          <button type="button" class="menu-item danger" hx-post="/{{ ws.slug }}/domains/{{ d.id }}/delete" hx-swap="none" hx-confirm="Remove {{ d.slug }}? Links must be deleted or moved first." data-menu-close>{{ icons.icon("trash") }} Remove domain</button>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    {% if not d.verified %}
+    <div class="dns-box">
+      <div class="text-xs text-subtle" style="font-weight:500">DNS records — add these at your DNS provider</div>
+      <div class="dns-row">
+        <span class="dns-type">TXT</span>
+        <span class="dns-val" title="_unigo.{{ d.slug }}">_unigo.{{ d.slug }} → unigo-verify={{ d.verification_token }}</span>
+        <button type="button" class="copy-btn" data-copy="unigo-verify={{ d.verification_token }}" aria-label="Copy TXT value" title="Copy TXT value">{{ icons.icon("copy") }}</button>
+      </div>
+      <div class="dns-row">
+        <span class="dns-type">CNAME</span>
+        <span class="dns-val" title="{{ d.slug }} → {{ cname_target }}">{{ d.slug }} → {{ cname_target }}</span>
+        <button type="button" class="copy-btn" data-copy="{{ cname_target }}" aria-label="Copy CNAME target" title="Copy CNAME target">{{ icons.icon("copy") }}</button>
+      </div>
+      <div class="text-xs text-subtle">For apex domains, point an A/ALIAS record at your server instead of a CNAME. Then verify below.</div>
+    </div>
+    {% endif %}
+
+    <div class="entity-foot">
+      <span class="entity-meta">
+        {% if d.not_found_url or d.expired_url %}{{ icons.icon("alert") }} Custom error redirects{% else %}Default UniGo error pages{% endif %}
+      </span>
+      <div class="flex items-center gap-2">
+        {% if is_manager %}
+          {% if not d.verified %}
+          <button type="button" class="btn btn-secondary btn-sm" hx-post="/{{ ws.slug }}/domains/{{ d.id }}/verify" hx-swap="none">{{ icons.icon("refresh") }} Verify</button>
+          {% endif %}
+          {% if ws.primary_domain != d.slug %}
+          <button type="button" class="btn btn-secondary btn-sm" hx-post="/{{ ws.slug }}/domains/{{ d.id }}/primary" hx-swap="none">{{ icons.icon("star") }} Set primary</button>
+          {% endif %}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

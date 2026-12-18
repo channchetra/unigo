@@ -1,0 +1,125 @@
+{% extends "layout/app.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}API Keys · {{ ws.name }}{% endblock %}
+{% block topbar_left %}<span class="topbar-title">API Keys</span>{% endblock %}
+{% block topbar_actions %}
+{% if is_manager %}
+<button type="button" class="btn btn-primary btn-sm" hx-get="/{{ ws.slug }}/settings/tokens/new" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("plus") }} Create API key</button>
+{% endif %}
+{% endblock %}
+{% block content %}
+<div class="page-head" style="margin-top:2px">
+  <div>
+    <h1>API Keys</h1>
+    <p class="sub">Manage links, domains and analytics from your own scripts and services with scoped bearer tokens.</p>
+  </div>
+</div>
+<div class="settings-layout wide">
+  <div class="settings-card" style="padding:0">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Workspace API keys</div>
+        <div class="card-sub">{{ tokens|length }} active key{{ '' if tokens|length == 1 else 's' }} · keys are shown once and stored only as hashes</div>
+      </div>
+      <span class="badge badge-gray">{{ icons.icon("key") }} {{ tokens|length }}</span>
+    </div>
+    {% if tokens|length == 0 %}
+    <div class="empty-state" style="border:none;border-radius:0;background:transparent">
+      <span class="empty-icon">{{ icons.icon("key") }}</span>
+      <h3>No API keys yet</h3>
+      <p>Create a scoped API key to call the UniGo REST API from your apps, automations or CLI scripts.</p>
+      {% if is_manager %}<button type="button" class="btn btn-primary" hx-get="/{{ ws.slug }}/settings/tokens/new" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("plus") }} Create API key</button>{% endif %}
+    </div>
+    {% else %}
+    {% for t in tokens %}
+    <div class="token-row">
+      <div class="min-w-0">
+        <div class="token-name">{{ t.name }}</div>
+        <div class="token-key">{{ t.partial_key }}</div>
+        <div class="flex flex-wrap gap-1 mt-2" style="gap:5px">
+          {% for s in t.scopes_list %}<span class="scope-chip">{{ s }}</span>{% endfor %}
+        </div>
+        <div class="text-xs text-subtle mt-2">
+          Created {{ t.created_at|fdate }}
+          · {% if t.expires_at %}expires {{ t.expires_at|fdate }}{% else %}no expiry{% endif %}
+          · {% if t.last_used_at %}last used {{ t.last_used_at|timeago }}{% else %}never used{% endif %}
+        </div>
+      </div>
+      {% if is_manager %}
+      <button type="button" class="btn btn-danger-ghost btn-sm" hx-post="/{{ ws.slug }}/settings/tokens/{{ t.id }}/delete" hx-swap="none" hx-confirm="Revoke the API key “{{ t.name }}”? Requests using it will start failing immediately.">{{ icons.icon("trash") }} Revoke</button>
+      {% endif %}
+    </div>
+    {% endfor %}
+    {% endif %}
+  </div>
+
+  <div class="settings-card">
+    <h2>REST API quickstart</h2>
+    <p class="desc">Authenticate with <span class="font-mono">Authorization: Bearer unigo_…</span>. All responses are JSON. Errors use <span class="font-mono">{ "error": { "code", "message" } }</span>.</p>
+    <div class="flex flex-col gap-4 mt-4">
+      <div>
+        <div class="section-label"><span>List links</span><span>scope: links.read</span></div>
+        <div class="code-block-wrap">
+          <button type="button" class="copy-btn" data-copy="curl {{ app_url }}/api/v1/links -H 'Authorization: Bearer YOUR_API_KEY'" aria-label="Copy command">{{ icons.icon("copy") }}</button>
+          <pre class="code-block">curl {{ app_url }}/api/v1/links \
+  -H "Authorization: Bearer YOUR_API_KEY"</pre>
+        </div>
+      </div>
+      <div>
+        <div class="section-label"><span>Create a short link</span><span>scope: links.write</span></div>
+        <div class="code-block-wrap">
+          <button type="button" class="copy-btn" data-copy="curl -X POST {{ app_url }}/api/v1/links -H 'Authorization: Bearer YOUR_API_KEY' -H 'Content-Type: application/json' -d '{&quot;url&quot;:&quot;https://example.com/spring-sale&quot;,&quot;key&quot;:&quot;spring&quot;,&quot;title&quot;:&quot;Spring sale&quot;,&quot;tags&quot;:[&quot;campaign&quot;],&quot;trackConversion&quot;:true}'" aria-label="Copy command">{{ icons.icon("copy") }}</button>
+          <pre class="code-block">curl -X POST {{ app_url }}/api/v1/links \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://example.com/spring-sale",
+    "key": "spring",
+    "title": "Spring sale",
+    "tags": ["campaign"],
+    "trackConversion": true
+  }'</pre>
+        </div>
+      </div>
+      <div>
+        <div class="section-label"><span>Analytics</span><span>scope: analytics.read</span></div>
+        <div class="code-block-wrap">
+          <button type="button" class="copy-btn" data-copy="curl '{{ app_url }}/api/v1/analytics?interval=7d' -H 'Authorization: Bearer YOUR_API_KEY'" aria-label="Copy command">{{ icons.icon("copy") }}</button>
+          <pre class="code-block">curl "{{ app_url }}/api/v1/analytics?interval=7d" \
+  -H "Authorization: Bearer YOUR_API_KEY"</pre>
+        </div>
+      </div>
+      <div>
+        <div class="section-label"><span>Report a conversion</span><span>public endpoint</span></div>
+        <div class="code-block-wrap">
+          <button type="button" class="copy-btn" data-copy="curl -X POST '{{ app_url }}/api/track/lead?click_id=YOUR_CLICK_ID'" aria-label="Copy command">{{ icons.icon("copy") }}</button>
+          <pre class="code-block"># Lead (no body needed)
+curl -X POST "{{ app_url }}/api/track/lead?click_id=YOUR_CLICK_ID"
+
+# Sale — amount in cents
+curl -X POST {{ app_url }}/api/track/sale \
+  -H "Content-Type: application/json" \
+  -d '{"click_id":"YOUR_CLICK_ID","amount":4900,"currency":"USD"}'</pre>
+        </div>
+      </div>
+    </div>
+    <div class="divider"></div>
+    <div class="section-label"><span>Endpoint reference</span></div>
+    <div class="table-wrap" style="border:none">
+      <table class="table">
+        <thead><tr><th>Method</th><th>Endpoint</th><th>Scope</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><span class="badge badge-green">GET</span></td><td class="font-mono text-xs">/api/v1/links</td><td><span class="scope-chip">links.read</span></td><td>List links (search, page, perPage, domain, archived)</td></tr>
+          <tr><td><span class="badge badge-blue">POST</span></td><td class="font-mono text-xs">/api/v1/links</td><td><span class="scope-chip">links.write</span></td><td>Create a link</td></tr>
+          <tr><td><span class="badge badge-green">GET</span></td><td class="font-mono text-xs">/api/v1/links/{id}</td><td><span class="scope-chip">links.read</span></td><td>Retrieve a link</td></tr>
+          <tr><td><span class="badge badge-amber">PATCH</span></td><td class="font-mono text-xs">/api/v1/links/{id}</td><td><span class="scope-chip">links.write</span></td><td>Update a link (partial JSON)</td></tr>
+          <tr><td><span class="badge badge-red">DELETE</span></td><td class="font-mono text-xs">/api/v1/links/{id}</td><td><span class="scope-chip">links.write</span></td><td>Delete a link</td></tr>
+          <tr><td><span class="badge badge-green">GET</span></td><td class="font-mono text-xs">/api/v1/domains</td><td><span class="scope-chip">domains.read</span></td><td>List custom domains</td></tr>
+          <tr><td><span class="badge badge-blue">POST</span></td><td class="font-mono text-xs">/api/v1/domains</td><td><span class="scope-chip">domains.write</span></td><td>Add a custom domain</td></tr>
+          <tr><td><span class="badge badge-green">GET</span></td><td class="font-mono text-xs">/api/v1/analytics</td><td><span class="scope-chip">analytics.read</span></td><td>Clicks, timeseries &amp; breakdowns</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

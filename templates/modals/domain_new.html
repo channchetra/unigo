@@ -1,0 +1,27 @@
+{% import "_icons.html" as icons %}
+<div class="modal-backdrop">
+  <div class="modal modal-sm" role="dialog" aria-modal="true" aria-label="Add a custom domain">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">{{ icons.icon("globe") }} Add a custom domain</div>
+        <div class="modal-sub">Point a domain you own at this UniGo server.</div>
+      </div>
+      <button type="button" class="btn btn-ghost btn-icon btn-sm" data-modal-close aria-label="Close">{{ icons.icon("x") }}</button>
+    </div>
+    <form hx-post="/{{ ws.slug }}/domains" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]" method="post" action="/{{ ws.slug }}/domains">
+      <div class="modal-body">
+        {% if error %}<div class="form-error mb-4">{{ icons.icon("alert") }} <span>{{ error }}</span></div>{% endif %}
+        <div class="field">
+          <label class="label" for="dom-slug">Domain name</label>
+          <input class="input mono" id="dom-slug" name="slug" value="{{ slug }}" placeholder="go.example.com" autocomplete="off" spellcheck="false" required autofocus>
+          <p class="hint">Enter the hostname only — no <span class="font-mono">https://</span> and no path. Subdomains like <span class="font-mono">go.example.com</span> work best.</p>
+        </div>
+        <div class="form-info">{{ icons.icon("info") }} <span>After adding the domain, create a CNAME record pointing at this server and a TXT record at <span class="font-mono">_unigo.&lt;domain&gt;</span> to verify ownership.</span></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-modal-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">{{ icons.icon("plus") }} Add domain</button>
+      </div>
+    </form>
+  </div>
+</div>

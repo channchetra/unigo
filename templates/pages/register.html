@@ -1,0 +1,66 @@
+{% extends "layout/public.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}Create your account · UniGo{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+  <div class="auth-top">
+    <a class="brand" href="/">
+      <span class="brand-mark"><img src="/assets/favicon.svg" alt="" width="30" height="30"></span>
+      <span>UniGo</span>
+    </a>
+    <button type="button" class="theme-toggle" data-theme-toggle aria-label="Toggle dark mode">
+      <span class="sun-icon">{{ icons.icon("sun") }}</span>
+      <span class="moon-icon">{{ icons.icon("moon") }}</span>
+    </button>
+  </div>
+  <main class="auth-main">
+    <div class="auth-box wide">
+      <div class="auth-head">
+        <h1>Create your UniGo account</h1>
+        <p>Start shortening, sharing and measuring links in minutes.</p>
+      </div>
+      {% if disable_signups %}
+      <div class="auth-card text-center">
+        <div class="form-info" style="justify-content:center;margin-bottom:16px">{{ icons.icon("info") }} <span>Signups are disabled on this UniGo instance.</span></div>
+        <p class="text-sm text-subtle mb-4">Ask an administrator for an invite link, or sign in if you already have an account.</p>
+        <a class="btn btn-primary btn-block" href="/login">Log in</a>
+      </div>
+      {% else %}
+      <div class="auth-card">
+        {% if error %}
+        <div class="form-error mb-4">{{ icons.icon("alert") }} <span>{{ error }}</span></div>
+        {% endif %}
+        <form method="post" action="/register" class="flex flex-col gap-4">
+          <input type="hidden" name="next" value="{{ next or '' }}">
+          <div class="form-grid-2" style="gap:12px">
+            <div>
+              <label class="label" for="name">Your name</label>
+              <input class="input" id="name" name="name" type="text" value="{{ name or '' }}" placeholder="Ada Lovelace" autocomplete="name" required autofocus>
+            </div>
+            <div>
+              <label class="label" for="workspace_name">Workspace name</label>
+              <input class="input" id="workspace_name" name="workspace_name" type="text" value="{{ workspace_name or '' }}" placeholder="Acme Inc." autocomplete="organization">
+            </div>
+          </div>
+          <div>
+            <label class="label" for="email">Work email</label>
+            <input class="input" id="email" name="email" type="email" value="{{ email or '' }}" placeholder="you@company.com" autocomplete="email" required>
+          </div>
+          <div>
+            <label class="label" for="password">Password</label>
+            <div class="pw-wrap">
+              <input class="input" id="password" name="password" type="password" placeholder="At least 8 characters" autocomplete="new-password" minlength="8" required>
+              <button type="button" class="pw-toggle" data-pw-toggle aria-label="Show password">{{ icons.icon("eye") }}</button>
+            </div>
+            <p class="hint">Use 8 or more characters. Passwords are hashed with Argon2.</p>
+          </div>
+          <button type="submit" class="btn btn-primary btn-lg btn-block">Create account {{ icons.icon("arrow-right") }}</button>
+        </form>
+      </div>
+      <p class="auth-alt">Already have an account? <a href="/login{% if next %}?next={{ next|urlencode }}{% endif %}">Log in</a></p>
+      {% endif %}
+    </div>
+  </main>
+  <p class="auth-foot">© {{ year }} UniGo · Free to self-host, yours to own</p>
+</div>
+{% endblock %}

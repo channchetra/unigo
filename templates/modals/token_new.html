@@ -1,0 +1,46 @@
+{% import "_icons.html" as icons %}
+<div class="modal-backdrop">
+  <div class="modal modal-md" role="dialog" aria-modal="true" aria-label="Create API key">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">{{ icons.icon("key") }} Create an API key</div>
+        <div class="modal-sub">Scoped bearer token for the UniGo REST API.</div>
+      </div>
+      <button type="button" class="btn btn-ghost btn-icon btn-sm" data-modal-close aria-label="Close">{{ icons.icon("x") }}</button>
+    </div>
+    <form hx-post="/{{ ws.slug }}/settings/tokens" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]" method="post" action="/{{ ws.slug }}/settings/tokens">
+      <div class="modal-body">
+        {% if error %}<div class="form-error mb-4">{{ icons.icon("alert") }} <span>{{ error }}</span></div>{% endif %}
+        <div class="field">
+          <label class="label" for="tok-name">Key name</label>
+          <input class="input" id="tok-name" name="name" value="{{ values.name }}" placeholder="e.g. Production sync script" maxlength="60" required autofocus>
+        </div>
+        <div class="field">
+          <label class="label">Scopes</label>
+          <div class="flex flex-col gap-2">
+            {% for s in scopes_all %}
+            <label class="checkbox-row">
+              <input type="checkbox" name="scope" value="{{ s[0] }}" {% if s[0] in values.scopes %}checked{% endif %}>
+              <span class="checkbox-text"><strong class="font-mono text-xs">{{ s[0] }}</strong> — {{ s[1] }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="field">
+          <label class="label" for="tok-expiry">Expiration</label>
+          <select class="select" id="tok-expiry" name="expiry_days">
+            <option value="30" {% if values.expiry_days == '30' %}selected{% endif %}>30 days</option>
+            <option value="90" {% if values.expiry_days == '90' %}selected{% endif %}>90 days</option>
+            <option value="365" {% if values.expiry_days == '365' %}selected{% endif %}>1 year</option>
+            <option value="never" {% if values.expiry_days == 'never' %}selected{% endif %}>Never expires</option>
+          </select>
+        </div>
+        <div class="form-info">{{ icons.icon("info") }} <span>The full key is shown only once after creation. Store it somewhere safe.</span></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-modal-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">{{ icons.icon("key") }} Create API key</button>
+      </div>
+    </form>
+  </div>
+</div>

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}UniGo — Short links, supercharged{% endblock %}</title>
+  <meta name="description" content="{% block description %}UniGo is the modern, self-hosted link attribution platform for branded short links, real-time analytics and conversion tracking.{% endblock %}">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/Satoshi-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/css/app.css?v={{ app_version }}">
+  <script>(function(){try{var t=localStorage.getItem('unigo-theme')||'system';var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d)document.documentElement.classList.add('dark');}catch(e){}})();</script>
+  {% block head %}{% endblock %}
+</head>
+<body class="public-body {% block body_class %}{% endblock %}">
+  <div id="page-loading"></div>
+  {% block content %}{% endblock %}
+  <div id="modal-root"></div>
+  <div id="toasts" class="toast-stack"></div>
+  {% if flash %}<script>window.__UNIGO_FLASH__ = {{ flash|jsonsafe }};</script>{% endif %}
+  <script src="/assets/js/htmx.min.js?v={{ app_version }}" defer></script>
+  <script src="/assets/js/app.js?v={{ app_version }}" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

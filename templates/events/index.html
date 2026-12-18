@@ -1,0 +1,96 @@
+{% extends "layout/app.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}Events · {{ ws.name }}{% endblock %}
+{% block topbar_left %}<span class="topbar-title">Events</span>{% endblock %}
+{% block topbar_actions %}
+<a class="btn btn-secondary btn-sm" href="/{{ ws.slug }}/analytics">{{ icons.icon("chart") }} Analytics</a>
+<button type="button" class="btn btn-primary btn-sm" hx-get="/{{ ws.slug }}/links/new" hx-target="#modal-root" hx-swap="innerHTML" data-open-builder data-builder-base="/{{ ws.slug }}/links/new">{{ icons.icon("plus") }} Create link</button>
+{% endblock %}
+{% block content %}
+<form id="events-filters" method="get" action="/{{ ws.slug }}/events"
+      hx-get="/{{ ws.slug }}/events" hx-target="#events-content" hx-select="#events-content" hx-swap="outerHTML" hx-push-url="true" hx-trigger="submit, change">
+  <input type="hidden" name="interval" value="{{ f.interval }}">
+  <div class="filter-panel">
+    <div class="filter-row">
+      <div class="filter-field" style="flex: 1.5 1 200px">
+        <label for="ev-link">Link</label>
+        <select class="select" id="ev-link" name="link_id">
+          <option value="">All links</option>
+          {% for l in options.links %}<option value="{{ l.id }}" {% if f.link_id == l.id %}selected{% endif %}>{{ l.label }}{% if l.title %} · {{ l.title|truncate_mid(30) }}{% endif %}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="filter-field">
+        <label for="ev-domain">Domain</label>
+        <select class="select" id="ev-domain" name="domain">
+          <option value="">All domains</option>
+          {% for d in options.domains %}<option value="{{ d }}" {% if f.domain == d %}selected{% endif %}>{{ d }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="filter-field">
+        <label for="ev-country">Country</label>
+        <select class="select" id="ev-country" name="country">
+          <option value="">Any country</option>
+          {% for c in options.countries %}<option value="{{ c }}" {% if f.country == c %}selected{% endif %}>{{ c }} · {{ c|country }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="filter-field">
+        <label for="ev-trigger">Trigger</label>
+        <select class="select" id="ev-trigger" name="trigger">
+          <option value="">Any trigger</option>
+          {% for t in options.triggers %}<option value="{{ t }}" {% if f.trigger == t %}selected{% endif %}>{{ 'QR scan' if t == 'qr' else 'Link click' }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+    <details class="filter-details mt-3" {% if f.device or f.browser or f.os or f.referrer or f.from or f.to or f.tag or f.folder %}open{% endif %}>
+      <summary>{{ icons.icon("filter") }} More filters · device, browser, referrer &amp; custom dates</summary>
+      <div class="filter-row">
+        <div class="filter-field">
+          <label for="ev-device">Device</label>
+          <select class="select" id="ev-device" name="device">
+            <option value="">Any device</option>
+            {% for d in options.devices %}<option value="{{ d }}" {% if f.device == d %}selected{% endif %}>{{ d }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="ev-browser">Browser</label>
+          <select class="select" id="ev-browser" name="browser">
+            <option value="">Any browser</option>
+            {% for b in options.browsers %}<option value="{{ b }}" {% if f.browser == b %}selected{% endif %}>{{ b }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="ev-os">Operating system</label>
+          <select class="select" id="ev-os" name="os">
+            <option value="">Any OS</option>
+            {% for o in options.oses %}<option value="{{ o }}" {% if f.os == o %}selected{% endif %}>{{ o }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="ev-referrer">Referrer domain</label>
+          <input class="input" id="ev-referrer" name="referrer" value="{{ f.referrer }}" placeholder="e.g. google.com">
+        </div>
+        <div class="filter-field narrow">
+          <label for="ev-from">From (UTC)</label>
+          <input class="input" id="ev-from" name="from" type="date" value="{{ f.from }}">
+        </div>
+        <div class="filter-field narrow">
+          <label for="ev-to">To (UTC)</label>
+          <input class="input" id="ev-to" name="to" type="date" value="{{ f.to }}">
+        </div>
+      </div>
+    </details>
+    <div class="flex items-center justify-between gap-2 mt-3 flex-wrap">
+      <div class="flex items-center gap-2 flex-wrap">
+        {% if f.active_count > 0 %}
+        <a class="btn btn-ghost btn-sm" href="/{{ ws.slug }}/events">{{ icons.icon("x") }} Clear filters</a>
+        {% endif %}
+        <button type="submit" class="btn btn-secondary btn-sm">{{ icons.icon("refresh") }} Apply</button>
+      </div>
+      <span class="text-xs text-muted">Every tracked click and QR scan appears here · times in UTC</span>
+    </div>
+  </div>
+  <div id="events-content">
+    {% include "events/_content.html" %}
+  </div>
+</form>
+{% endblock %}

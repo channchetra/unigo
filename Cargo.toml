@@ -1,0 +1,37 @@
+[package]
+name = "unigo"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+argon2 = "0.6.0"
+axum = "0.8.9"
+base64 = "0.23.1"
+chrono = "0.4.46"
+csv = "1.4.0"
+dashmap = "6.2.1"
+hex = "0.4.3"
+hickory-resolver = "0.26.4"
+hmac = "0.13.0"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+maxminddb = "0.34.0"
+mime_guess = "2.0.5"
+minijinja = { version = "3.1.0", features = ["serde", "json", "urlencode"] }
+parking_lot = "0.13.0"
+percent-encoding = "2.3.2"
+qrcode = "0.15.0"
+rand = "0.10.5"
+redis = { version = "1.8.5", features = ["tokio-comp", "connection-manager"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "gzip"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+rust-embed = "8.14.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+tokio = { version = "1.54.2", features = ["full"] }
+tower-http = { version = "0.7.1", features = ["compression-gzip", "compression-br"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+url = "2.5.9"
+uuid = "1.29.3"
+woothee = "0.13.0"

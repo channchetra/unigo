@@ -1,0 +1,96 @@
+{% import "_icons.html" as icons %}
+{% set ranges = [["24h", "24h"], ["7d", "7d"], ["30d", "30d"], ["90d", "90d"], ["1y", "1y"], ["all", "All"]] %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+  <div class="interval-tabs" role="tablist" aria-label="Date range">
+    {% for it in ranges %}
+    <button type="submit" name="interval" value="{{ it[0] }}" class="interval-tab {% if interval == it[0] or (f.interval == it[0] and not f.from) %}active{% endif %}" role="tab">{{ it[1] }}</button>
+    {% endfor %}
+  </div>
+  <div class="flex items-center gap-2 text-xs text-subtle flex-wrap">
+    <span class="inline-flex items-center gap-1.5">{{ icons.icon("cursor") }} <strong style="color:var(--content-emphasis)">{{ events_total|num }}</strong> {{ events_total|plural("event") }}</span>
+    <a class="btn btn-secondary btn-sm" href="/{{ ws.slug }}/events/export?{{ export_query }}">{{ icons.icon("download") }} Export CSV</a>
+  </div>
+</div>
+{% if events|length == 0 %}
+<div class="empty-state">
+  <span class="empty-icon">{{ icons.icon("cursor") }}</span>
+  <h3>No events in this period</h3>
+  <p>Once visitors click your short links or scan their QR codes, every event shows up here with location, device and referrer details.</p>
+  <a class="btn btn-secondary" href="/{{ ws.slug }}/events">Reset filters</a>
+</div>
+{% else %}
+<div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Event</th>
+        <th>Link</th>
+        <th>Destination</th>
+        <th>Location</th>
+        <th>Device</th>
+        <th>Browser &amp; OS</th>
+        <th>Referrer</th>
+        <th>Time (UTC)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for ev in events %}
+      <tr>
+        <td class="td-nowrap">
+          {% if ev.qr or ev.trigger == 'qr' %}
+          <span class="event-badge qr">{{ icons.icon("qr") }} QR scan</span>
+          {% else %}
+          <span class="event-badge click">{{ icons.icon("cursor") }} Click</span>
+          {% endif %}
+        </td>
+        <td>
+          <a class="cell-link" href="/{{ ws.slug }}/links/{{ ev.domain }}/{{ ev.key }}">{{ ev.domain }}/{{ ev.key }}</a>
+          {% if ev.link_title %}<div class="cell-sub" title="{{ ev.link_title }}">{{ ev.link_title }}</div>{% endif %}
+        </td>
+        <td><div class="cell-sub" style="max-width:230px;font-family:var(--font-mono);font-size:11px" title="{{ ev.url }}">{{ ev.url|prettyurl }}</div></td>
+        <td>
+          <div class="loc-cell">
+            <span class="code-badge">{{ ev.country[:2]|upper if ev.country|length >= 2 else "??" }}</span>
+            <div class="loc-text">
+              <div class="loc-country">{{ ev.country|country }}</div>
+              <div class="cell-sub">{{ ev.city }}{% if ev.region and ev.region != 'Unknown' and ev.region != ev.city %}, {{ ev.region }}{% endif %}</div>
+            </div>
+          </div>
+        </td>
+        <td class="td-nowrap">
+          <span class="inline-flex items-center gap-1.5">
+            {% if ev.device == 'Mobile' %}{{ icons.icon("smartphone") }}{% elif ev.device == 'Tablet' %}{{ icons.icon("tablet") }}{% else %}{{ icons.icon("laptop") }}{% endif %}
+            {{ ev.device }}
+          </span>
+        </td>
+        <td>
+          <div class="font-medium" style="color:var(--content-default)">{{ ev.browser }}</div>
+          <div class="cell-sub">{{ ev.os }}</div>
+        </td>
+        <td>
+          <div class="cell-sub" style="max-width:170px" title="{{ ev.referer_url }}">{{ ev.referer }}</div>
+        </td>
+        <td class="td-nowrap" title="{{ ev.timestamp|fdatetime }}">
+          <div>{{ ev.timestamp|timeago }}</div>
+          <div class="cell-sub">{{ ev.timestamp|fdatetime }}</div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<div class="pagination">
+  <span>Showing {{ (events_page - 1) * 50 + 1 }}–{{ [events_page * 50, events_total]|min }} of {{ events_total|num }} {{ events_total|plural("event") }}</span>
+  <div class="pagination-btns">
+    {% if events_has_prev %}
+    <a class="btn btn-secondary btn-sm" href="/{{ ws.slug }}/events?{{ events_qs }}{% if events_qs %}&{% endif %}page={{ events_prev }}"
+       hx-get="/{{ ws.slug }}/events?{{ events_qs }}{% if events_qs %}&{% endif %}page={{ events_prev }}" hx-target="#events-content" hx-select="#events-content" hx-swap="outerHTML" hx-push-url="true">{{ icons.icon("chevron-left") }} Previous</a>
+    {% endif %}
+    <span class="page-info">Page {{ events_page }} of {{ events_total_pages }}</span>
+    {% if events_has_next %}
+    <a class="btn btn-secondary btn-sm" href="/{{ ws.slug }}/events?{{ events_qs }}{% if events_qs %}&{% endif %}page={{ events_next }}"
+       hx-get="/{{ ws.slug }}/events?{{ events_qs }}{% if events_qs %}&{% endif %}page={{ events_next }}" hx-target="#events-content" hx-select="#events-content" hx-swap="outerHTML" hx-push-url="true">Next {{ icons.icon("chevron-right") }}</a>
+    {% endif %}
+  </div>
+</div>
+{% endif %}

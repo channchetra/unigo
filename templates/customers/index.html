@@ -1,0 +1,89 @@
+{% extends "layout/app.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}Customers · {{ ws.name }}{% endblock %}
+{% block topbar_left %}<span class="topbar-title">Customers</span>{% endblock %}
+{% block topbar_actions %}
+<a class="btn btn-secondary btn-sm" href="/{{ ws.slug }}/analytics">{{ icons.icon("chart") }} Analytics</a>
+<a class="btn btn-secondary btn-sm" href="/{{ ws.slug }}/settings/tokens">{{ icons.icon("key") }} API Keys</a>
+{% endblock %}
+{% block content %}
+<div class="stat-grid">
+  <div class="stat-card">
+    <div class="stat-top"><span>Leads</span>{{ icons.icon("users") }}</div>
+    <div class="stat-value">{{ usage.leads|num }}</div>
+    <div class="stat-foot"><span>Attributed via <span class="font-mono">/api/track/lead</span></span></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-top"><span>Sales</span>{{ icons.icon("card") }}</div>
+    <div class="stat-value">{{ usage.sales|num }}</div>
+    <div class="stat-foot"><span>Attributed via <span class="font-mono">/api/track/sale</span></span></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-top"><span>Attributed revenue</span>{{ icons.icon("receipt") }}</div>
+    <div class="stat-value">{{ revenue_display }}</div>
+    <div class="stat-foot"><span>Total sale amount recorded</span></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-top"><span>Conversions</span>{{ icons.icon("zap") }}</div>
+    <div class="stat-value">{{ (usage.leads + usage.sales)|num }}</div>
+    <div class="stat-foot"><span>Total lead &amp; sale events</span></div>
+  </div>
+</div>
+
+{% if conversions|length == 0 %}
+<div class="empty-state">
+  <span class="empty-icon">{{ icons.icon("zap") }}</span>
+  <h3>No conversions yet</h3>
+  <p>Turn on <strong>Conversion tracking</strong> when creating or editing a link. UniGo appends a click ID (<code class="font-mono">unigo_id</code>) to the destination URL — report leads and sales to the endpoints below and they'll appear here.</p>
+  <div class="code-block-wrap" style="width:100%;max-width:620px;text-align:left;margin-top:6px">
+    <button type="button" class="copy-btn" data-copy="curl -X POST {{ app_url }}/api/track/sale -H 'Content-Type: application/json' -d '{&quot;click_id&quot;:&quot;YOUR_CLICK_ID&quot;,&quot;amount&quot;:4900,&quot;currency&quot;:&quot;USD&quot;,&quot;customer_email&quot;:&quot;buyer@example.com&quot;}'" aria-label="Copy example">{{ icons.icon("copy") }}</button>
+    <pre class="code-block"># Report a lead
+curl -X POST {{ app_url }}/api/track/lead?click_id=YOUR_CLICK_ID
+
+# Report a sale (amount in cents)
+curl -X POST {{ app_url }}/api/track/sale \
+  -H 'Content-Type: application/json' \
+  -d '{"click_id":"YOUR_CLICK_ID","amount":4900,"currency":"USD","customer_email":"buyer@example.com"}'</pre>
+  </div>
+</div>
+{% else %}
+<div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr><th>Event</th><th>Customer</th><th>Link</th><th>Location</th><th>Amount</th><th>Time (UTC)</th></tr>
+    </thead>
+    <tbody>
+      {% for c in conversions %}
+      <tr>
+        <td class="td-nowrap">
+          {% if c.event == 'sale' %}<span class="event-badge sale">{{ icons.icon("card") }} Sale</span>{% else %}<span class="event-badge lead">{{ icons.icon("users") }} Lead</span>{% endif %}
+        </td>
+        <td>
+          <div class="font-medium" style="color:var(--content-default)">{{ c.customer_name or "Anonymous" }}</div>
+          {% if c.customer_email %}<div class="cell-sub">{{ c.customer_email }}</div>{% endif %}
+        </td>
+        <td>
+          {% if c.link_domain and c.link_key %}
+          <a class="cell-link" href="/{{ ws.slug }}/links/{{ c.link_domain }}/{{ c.link_key }}">{{ c.link_domain }}/{{ c.link_key }}</a>
+          {% else %}<span class="cell-muted">Deleted link</span>{% endif %}
+        </td>
+        <td>
+          <div class="loc-cell">
+            <span class="code-badge">{{ (c.country or '??')[:2]|upper }}</span>
+            <div class="loc-text"><div class="loc-country">{{ (c.country or 'Unknown')|country }}</div></div>
+          </div>
+        </td>
+        <td class="td-nowrap tabular">
+          {% if c.event == 'sale' %}{{ c.currency }} {{ (c.amount / 100) }}{% else %}<span class="cell-muted">—</span>{% endif %}
+        </td>
+        <td class="td-nowrap" title="{{ c.created_at|fdatetime }}">
+          <div>{{ c.created_at|timeago }}</div>
+          <div class="cell-sub">{{ c.created_at|fdatetime }}</div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

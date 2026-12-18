@@ -1,0 +1,100 @@
+{% import "_icons.html" as icons %}
+{% set ranges = [["24h", "24h"], ["7d", "7d"], ["30d", "30d"], ["90d", "90d"], ["1y", "1y"], ["all", "All"]] %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+  <div class="interval-tabs" role="tablist" aria-label="Date range">
+    {% if detail_mode %}
+      {% for it in ranges %}
+      <a class="interval-tab {% if analytics.interval == it[0] %}active{% endif %}" role="tab" aria-selected="{{ 'true' if analytics.interval == it[0] else 'false' }}"
+         href="{{ detail_url }}?interval={{ it[0] }}" hx-get="{{ detail_url }}?interval={{ it[0] }}" hx-target="#analytics-content" hx-select="#analytics-content" hx-swap="outerHTML" hx-push-url="true">{{ it[1] }}</a>
+      {% endfor %}
+    {% else %}
+      {% for it in ranges %}
+      <button type="submit" name="interval" value="{{ it[0] }}" class="interval-tab {% if analytics.interval == it[0] %}active{% endif %}" role="tab" aria-selected="{{ 'true' if analytics.interval == it[0] else 'false' }}">{{ it[1] }}</button>
+      {% endfor %}
+    {% endif %}
+  </div>
+  <div class="flex items-center gap-2 text-xs text-subtle">
+    <span class="inline-flex items-center gap-1.5">{{ icons.icon("calendar") }} {{ analytics.interval_label }}</span>
+    {% if not detail_mode %}
+    <a class="btn btn-secondary btn-sm" href="/{{ ws.slug }}/analytics/export?{{ export_query }}">{{ icons.icon("download") }} Export CSV</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="stat-grid">
+  <div class="stat-card">
+    <div class="stat-top"><span>Clicks</span>{{ icons.icon("cursor") }}</div>
+    <div class="stat-value">{{ analytics.total|num }}</div>
+    <div class="stat-foot">
+      {% if analytics.delta is not none %}
+      <span class="delta {{ analytics.delta_dir }}">
+        {% if analytics.delta_dir == 'down' %}<span style="display:inline-flex;transform:rotate(90deg)">{{ icons.icon("arrow-up-right") }}</span>{% else %}{{ icons.icon("arrow-up-right") }}{% endif %}
+        {{ '+' if analytics.delta_dir == 'up' else '' }}{{ analytics.delta }}%
+      </span>
+      <span>vs previous period</span>
+      {% else %}
+      <span>{{ analytics.prev_total|num }} in previous period</span>
+      {% endif %}
+    </div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-top"><span>Unique visitors</span>{{ icons.icon("users") }}</div>
+    <div class="stat-value">{{ analytics.unique|num }}</div>
+    <div class="stat-foot"><span>Distinct visitors in this range</span></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-top"><span>QR scans</span>{{ icons.icon("qr") }}</div>
+    <div class="stat-value">{{ analytics.qr|num }}</div>
+    <div class="stat-foot"><span>Clicks with <span class="font-mono">?qr=1</span></span></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-top"><span>Conversions</span>{{ icons.icon("zap") }}</div>
+    <div class="stat-value">{{ analytics.leads|num }}</div>
+    <div class="stat-foot"><span>{{ analytics.sales|num }} {{ analytics.sales|plural("sale") }} · {{ analytics.revenue_display }}</span></div>
+  </div>
+</div>
+
+<div class="chart-card">
+  <div class="chart-head">
+    <div>
+      <h3>Clicks over time</h3>
+      <div class="sub">{{ analytics.interval_label }} · all filtered traffic</div>
+    </div>
+    <div class="chart-total">{{ icons.icon("cursor") }} <strong>{{ analytics.total|num }}</strong> clicks</div>
+  </div>
+  <div class="chart-wrap" data-chart="{{ analytics.chart_json }}"></div>
+</div>
+
+<div class="analytics-grid">
+  {% for card in analytics.cards %}
+  <div class="acard color-{{ card.color }}">
+    <div class="acard-head">
+      {{ icons.icon(card.icon) }}
+      <span class="acard-title">{{ card.title }}</span>
+      <span class="acard-count">{{ card.rows|length }}{% if card.rows|length == 50 %}+{% endif %}</span>
+    </div>
+    {% if card.rows|length == 0 %}
+    <div class="acard-empty">No data for this period</div>
+    {% else %}
+    <div class="acard-body">
+      {% for row in card.rows %}
+        {% if row.href %}<a class="bar-row" href="{{ row.href }}" title="{{ row.label }}">{% else %}<div class="bar-row" title="{{ row.label }}">{% endif %}
+          <span class="bar-fill" style="width: {{ [row.pct, 2]|max if row.pct > 0 else 0 }}%"></span>
+          <span class="bar-left">
+            {% if row.code %}<span class="bar-icon code">{{ row.code }}</span>{% else %}<span class="bar-icon">{{ icons.icon(row.icon or "link") }}</span>{% endif %}
+            <span class="bar-text">
+              <span class="bar-label" style="display:block">{{ row.label }}</span>
+              {% if row.sublabel %}<span class="bar-sub" style="display:block">{{ row.sublabel }}</span>{% endif %}
+            </span>
+          </span>
+          <span class="bar-right">
+            <span class="bar-value">{{ row.value|num }}</span>
+            <span class="bar-pct">{{ row.pct }}%</span>
+          </span>
+        {% if row.href %}</a>{% else %}</div>{% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>

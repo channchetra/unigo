@@ -1,0 +1,53 @@
+{% set accent = (item.key|length % 5) + 1 %}
+{% set short_url = scheme ~ "://" ~ item.domain ~ "/" ~ item.key %}
+{% set is_expired = item.expires_at and item.expires_at <= now %}
+{% set is_maxed = item.max_clicks and item.clicks >= item.max_clicks %}
+<div class="link-card {% if item.archived %}link-archived{% endif %}">
+  <span class="link-favicon accent-{{ accent }}">{{ (item.title or item.domain)[:1]|upper }}</span>
+  <div class="link-main">
+    <div class="link-title-row">
+      <a class="link-title" href="/{{ ws.slug }}/links/{{ item.domain }}/{{ item.key }}">{{ item.title or (item.url|prettyurl) }}</a>
+      {% if item.archived %}<span class="badge badge-gray">{{ icons.icon("archive") }} Archived</span>{% endif %}
+      {% if is_expired %}<span class="badge badge-red">{{ icons.icon("clock") }} Expired</span>{% endif %}
+      {% if is_maxed %}<span class="badge badge-red">{{ icons.icon("hash") }} Limit reached</span>{% endif %}
+    </div>
+    <div class="link-short-row">
+      <span class="link-short">{{ item.domain }}/<b>{{ item.key }}</b></span>
+      <button type="button" class="copy-btn" data-copy="{{ short_url }}" aria-label="Copy short link" title="Copy short link">{{ icons.icon("copy") }}</button>
+      <a class="copy-btn" href="{{ short_url }}" target="_blank" rel="noopener noreferrer" aria-label="Open short link" title="Open short link">{{ icons.icon("external") }}</a>
+    </div>
+    <div class="link-meta-row">
+      <span class="link-dest" title="{{ item.url }}">{{ icons.icon("arrow-up-right") }}<span>{{ item.url|prettyurl }}</span></span>
+      {% if item.password_hash %}<span class="badge badge-gray" title="Password protected">{{ icons.icon("lock") }} Password</span>{% endif %}
+      {% if item.expires_at %}<span class="badge badge-gray" title="Expires {{ item.expires_at|fdatetime }}">{{ icons.icon("clock") }} {{ item.expires_at|fdate }}</span>{% endif %}
+      {% if item.max_clicks %}<span class="badge badge-gray" title="Click limit">{{ icons.icon("hash") }} {{ item.clicks }}/{{ item.max_clicks }}</span>{% endif %}
+      {% if item.track_conversion %}<span class="badge badge-gray" title="Conversion tracking enabled">{{ icons.icon("zap") }} Conversions</span>{% endif %}
+      {% if item.rewrite %}<span class="badge badge-gray" title="Cloaked forwarding">{{ icons.icon("eye") }} Cloaked</span>{% endif %}
+      {% if item.folder_name %}<span class="tag-chip tag-gray">{{ icons.icon("folder") }} {{ item.folder_name }}</span>{% endif %}
+      {% for t in item.tags %}<a class="tag-chip" data-color="{{ t.color }}" href="/{{ ws.slug }}/links?tag={{ t.id }}" title="Filter by {{ t.name }}">{{ t.name }}</a>{% endfor %}
+    </div>
+  </div>
+  <div class="link-side">
+    <a class="link-clicks" href="/{{ ws.slug }}/links/{{ item.domain }}/{{ item.key }}" title="View analytics">
+      <span class="spark">
+        {% for v in item.spark %}<span class="{% if v > 0 %}has{% endif %}" style="height: {{ [v, 6]|max if v > 0 else 8 }}%"></span>{% endfor %}
+      </span>
+      <span class="clicks-num"><strong>{{ item.clicks|num }}</strong><span>{{ item.clicks|plural("click") }}</span></span>
+    </a>
+    <div class="link-actions">
+      <div class="dropdown">
+        <button type="button" class="btn btn-ghost btn-icon btn-sm" data-menu-toggle aria-label="Link actions">{{ icons.icon("dots") }}</button>
+        <div class="menu">
+          <a class="menu-item" href="/{{ ws.slug }}/links/{{ item.domain }}/{{ item.key }}" data-menu-close>{{ icons.icon("chart") }} View analytics</a>
+          <button type="button" class="menu-item" hx-get="/{{ ws.slug }}/links/edit?id={{ item.id }}" hx-target="#modal-root" hx-swap="innerHTML" data-menu-close>{{ icons.icon("pencil") }} Edit link</button>
+          <button type="button" class="menu-item" hx-get="/{{ ws.slug }}/links/{{ item.id }}/qr" hx-target="#modal-root" hx-swap="innerHTML" data-menu-close>{{ icons.icon("qr") }} QR code</button>
+          <button type="button" class="menu-item" hx-get="/{{ ws.slug }}/links/new?duplicate={{ item.id }}" hx-target="#modal-root" hx-swap="innerHTML" data-menu-close>{{ icons.icon("copy") }} Duplicate</button>
+          <button type="button" class="menu-item" data-copy="{{ short_url }}" data-menu-close>{{ icons.icon("link") }} Copy short link</button>
+          <div class="menu-sep"></div>
+          <button type="button" class="menu-item" hx-post="/{{ ws.slug }}/links/{{ item.id }}/archive" hx-swap="none" data-menu-close>{{ icons.icon("archive") }} {% if item.archived %}Restore link{% else %}Archive link{% endif %}</button>
+          <button type="button" class="menu-item danger" hx-post="/{{ ws.slug }}/links/{{ item.id }}/delete" hx-swap="none" hx-confirm="Delete /{{ item.key }}? Its analytics history will be removed. This can't be undone." data-menu-close>{{ icons.icon("trash") }} Delete link</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

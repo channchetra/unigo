@@ -1,0 +1,26 @@
+{% import "_icons.html" as icons %}
+<div class="modal-backdrop">
+  <div class="modal modal-sm" role="dialog" aria-modal="true" aria-label="Create a workspace">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">{{ icons.icon("layers") }} Create a workspace</div>
+        <div class="modal-sub">Workspaces keep links, domains and analytics separate.</div>
+      </div>
+      <button type="button" class="btn btn-ghost btn-icon btn-sm" data-modal-close aria-label="Close">{{ icons.icon("x") }}</button>
+    </div>
+    <form hx-post="/workspaces" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]" method="post" action="/workspaces">
+      <div class="modal-body">
+        {% if error %}<div class="form-error mb-4">{{ icons.icon("alert") }} <span>{{ error }}</span></div>{% endif %}
+        <div class="field">
+          <label class="label" for="ws-new-name">Workspace name</label>
+          <input class="input" id="ws-new-name" name="name" value="{{ name }}" placeholder="e.g. Acme Marketing" maxlength="60" required autofocus>
+          <p class="hint">We'll create a URL slug automatically. You can invite teammates and connect domains afterwards.</p>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-modal-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">{{ icons.icon("plus") }} Create workspace</button>
+      </div>
+    </form>
+  </div>
+</div>

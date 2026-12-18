@@ -1,0 +1,26 @@
+{% import "_icons.html" as icons %}
+<div class="modal-backdrop">
+  <div class="modal modal-sm" role="dialog" aria-modal="true" aria-label="{{ 'Edit folder' if is_edit else 'Create folder' }}">
+    <div class="modal-head">
+      <div class="modal-title">{{ icons.icon("folder") }} {% if is_edit %}Edit folder{% else %}Create a folder{% endif %}</div>
+      <button type="button" class="btn btn-ghost btn-icon btn-sm" data-modal-close aria-label="Close">{{ icons.icon("x") }}</button>
+    </div>
+    <form hx-post="{% if is_edit %}/{{ ws.slug }}/folders/{{ values.id }}{% else %}/{{ ws.slug }}/folders{% endif %}" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]" method="post" action="{% if is_edit %}/{{ ws.slug }}/folders/{{ values.id }}{% else %}/{{ ws.slug }}/folders{% endif %}">
+      <div class="modal-body">
+        {% if error %}<div class="form-error mb-4">{{ icons.icon("alert") }} <span>{{ error }}</span></div>{% endif %}
+        <div class="field">
+          <label class="label" for="folder-name">Folder name</label>
+          <input class="input" id="folder-name" name="name" value="{{ values.name }}" placeholder="e.g. Q3 Campaign" maxlength="60" required autofocus>
+        </div>
+        <div class="field">
+          <label class="label" for="folder-desc">Description <span class="optional">· optional</span></label>
+          <textarea class="textarea" id="folder-desc" name="description" rows="3" maxlength="200" placeholder="What lives in this folder?">{{ values.description }}</textarea>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-modal-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">{{ icons.icon("save") }} {{ 'Save changes' if is_edit else 'Create folder' }}</button>
+      </div>
+    </form>
+  </div>
+</div>

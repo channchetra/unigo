@@ -1,0 +1,31 @@
+{% import "_icons.html" as icons %}
+<div class="modal-backdrop">
+  <div class="modal modal-sm" role="dialog" aria-modal="true" aria-label="Domain error pages">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">{{ icons.icon("alert") }} Error page redirects</div>
+        <div class="modal-sub">{{ values.slug }}</div>
+      </div>
+      <button type="button" class="btn btn-ghost btn-icon btn-sm" data-modal-close aria-label="Close">{{ icons.icon("x") }}</button>
+    </div>
+    <form hx-post="/{{ ws.slug }}/domains/{{ values.id }}/update" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]" method="post" action="/{{ ws.slug }}/domains/{{ values.id }}/update">
+      <div class="modal-body">
+        {% if error %}<div class="form-error mb-4">{{ icons.icon("alert") }} <span>{{ error }}</span></div>{% endif %}
+        <div class="field">
+          <label class="label" for="dom-nf">Redirect missing links to</label>
+          <input class="input mono" id="dom-nf" name="not_found_url" value="{{ values.not_found_url }}" placeholder="https://example.com/404" autofocus>
+          <p class="hint">Visitors who hit a link that doesn't exist on this domain are sent here. Leave blank to show UniGo's “Link not found” page.</p>
+        </div>
+        <div class="field">
+          <label class="label" for="dom-exp">Redirect expired links to</label>
+          <input class="input mono" id="dom-exp" name="expired_url" value="{{ values.expired_url }}" placeholder="https://example.com/ended">
+          <p class="hint">Used when a link on this domain has expired and has no redirect URL of its own.</p>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-modal-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">{{ icons.icon("save") }} Save changes</button>
+      </div>
+    </form>
+  </div>
+</div>

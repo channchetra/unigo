@@ -1,0 +1,34 @@
+{% import "_icons.html" as icons %}
+<div class="modal-backdrop">
+  <div class="modal modal-md" role="dialog" aria-modal="true" aria-label="{{ 'Edit UTM template' if is_edit else 'Create UTM template' }}">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">{{ icons.icon("utm") }} {% if is_edit %}Edit UTM template{% else %}Create a UTM template{% endif %}</div>
+        <div class="modal-sub">Reuse consistent campaign parameters across all of your links.</div>
+      </div>
+      <button type="button" class="btn btn-ghost btn-icon btn-sm" data-modal-close aria-label="Close">{{ icons.icon("x") }}</button>
+    </div>
+    <form hx-post="{% if is_edit %}/{{ ws.slug }}/utm/{{ values.id }}{% else %}/{{ ws.slug }}/utm{% endif %}" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]" method="post" action="{% if is_edit %}/{{ ws.slug }}/utm/{{ values.id }}{% else %}/{{ ws.slug }}/utm{% endif %}">
+      <div class="modal-body">
+        {% if error %}<div class="form-error mb-4">{{ icons.icon("alert") }} <span>{{ error }}</span></div>{% endif %}
+        <div class="field">
+          <label class="label" for="utm-name">Template name</label>
+          <input class="input" id="utm-name" name="name" value="{{ values.name }}" placeholder="e.g. Newsletter · weekly" maxlength="60" required autofocus>
+        </div>
+        <div class="opt-grid">
+          <div><label class="label" for="ut-src">utm_source</label><input class="input sm mono" id="ut-src" name="utm_source" value="{{ values.utm_source }}" placeholder="newsletter"></div>
+          <div><label class="label" for="ut-med">utm_medium</label><input class="input sm mono" id="ut-med" name="utm_medium" value="{{ values.utm_medium }}" placeholder="email"></div>
+          <div><label class="label" for="ut-cmp">utm_campaign</label><input class="input sm mono" id="ut-cmp" name="utm_campaign" value="{{ values.utm_campaign }}" placeholder="summer-launch"></div>
+          <div><label class="label" for="ut-trm">utm_term</label><input class="input sm mono" id="ut-trm" name="utm_term" value="{{ values.utm_term }}" placeholder="short links"></div>
+          <div><label class="label" for="ut-cnt">utm_content</label><input class="input sm mono" id="ut-cnt" name="utm_content" value="{{ values.utm_content }}" placeholder="hero-button"></div>
+          <div><label class="label" for="ut-ref">ref</label><input class="input sm mono" id="ut-ref" name="ref" value="{{ values.ref }}" placeholder="unigo"></div>
+        </div>
+        <p class="hint">Any fields left blank are skipped. Templates appear as one-click presets inside the link builder's UTM section.</p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-modal-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">{{ icons.icon("save") }} {{ 'Save changes' if is_edit else 'Create template' }}</button>
+      </div>
+    </form>
+  </div>
+</div>

@@ -1,0 +1,281 @@
+{% import "_icons.html" as icons %}
+{% set is_edit = values.mode == 'edit' %}
+{% set action_url = "/" ~ ws.slug ~ "/links/" ~ values.id if is_edit else "/" ~ ws.slug ~ "/links" %}
+<div class="modal-backdrop">
+  <div class="modal builder-modal" role="dialog" aria-modal="true" aria-label="{{ 'Edit link' if is_edit else 'Create a new link' }}">
+    <form class="builder-form" data-builder-form data-scheme="{{ scheme }}" method="post" action="{{ action_url }}"
+          hx-post="{{ action_url }}" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]">
+      <div class="builder-head">
+        <div class="builder-head-title">
+          {{ icons.icon("link") }} {% if is_edit %}Edit link{% else %}Create a new link{% endif %}
+          {% if values.domain %}<span class="link-short" style="font-weight:400">· {{ values.domain }}/{{ values.key }}</span>{% endif %}
+        </div>
+        <button type="button" class="btn btn-ghost btn-icon btn-sm" data-modal-close aria-label="Close">{{ icons.icon("x") }}</button>
+      </div>
+
+      {% if errors|length > 0 %}
+      <div style="padding: 12px 20px 0">
+        <div class="form-error" role="alert">{{ icons.icon("alert") }}
+          <div>{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="builder-body">
+        <div class="builder-left">
+          <div>
+            <label class="label" for="lb-url">Destination URL</label>
+            <div class="input-icon-wrap">
+              {{ icons.icon("link") }}
+              <input class="input mono" id="lb-url" name="url" type="text" inputmode="url" value="{{ values.url }}" placeholder="https://example.com/launch" required {% if not is_edit and not values.url %}autofocus{% endif %}>
+            </div>
+            <p class="hint">Paste a long URL — we'll try to fill in the title, description and social image automatically.</p>
+          </div>
+
+          <div>
+            <label class="label" for="lb-key">Short link</label>
+            <div class="flex gap-2 items-stretch">
+              <div class="input-group grow">
+                <select name="domain" data-domain-select aria-label="Domain" style="max-width: 46%; border-right: 1px solid var(--border-subtle) !important; background: var(--bg-subtle) !important; height: 36px; font-family: var(--font-mono); font-size: 12px; padding-left: 10px">
+                  {% for d in domains %}<option value="{{ d }}" {% if values.domain == d %}selected{% endif %}>{{ d }}</option>{% endfor %}
+                </select>
+                <input name="key" id="lb-key" type="text" value="{{ values.key }}" placeholder="auto" autocomplete="off" spellcheck="false" aria-label="Short link key" style="font-family: var(--font-mono); font-size: 12.5px">
+              </div>
+              <button type="button" class="btn btn-secondary btn-icon" style="height:38px;width:38px" data-random-key title="Generate a random key" aria-label="Generate a random key">{{ icons.icon("shuffle") }}</button>
+            </div>
+            <p class="hint">Letters, numbers, dashes and slashes are allowed. Leave as-is to keep this key.</p>
+          </div>
+
+          <div>
+            <div class="section-label"><span>Tags</span><span>Optional</span></div>
+            {% if tags|length > 0 %}
+            <div class="tag-picker mb-2">
+              {% for t in tags %}
+              <label class="tag-option">
+                <input type="checkbox" name="tag_id" value="{{ t.id }}" {% if t.id in values.selected_tag_ids %}checked{% endif %}>
+                <span class="tag-chip" data-color="{{ t.color }}">{{ t.name }}</span>
+              </label>
+              {% endfor %}
+            </div>
+            {% endif %}
+            <input class="input sm" name="new_tags" type="text" value="{{ values.new_tags }}" placeholder="Add tags, comma separated (e.g. launch, social)" aria-label="New tags">
+          </div>
+
+          <label class="card card-pad flex items-start gap-3 pointer" style="padding: 12px 14px">
+            <input type="checkbox" name="track_conversion" value="1" {% if values.track_conversion %}checked{% endif %} style="width:16px;height:16px;margin-top:2px;accent-color:var(--bg-inverted)">
+            <span class="checkbox-text">
+              <strong style="display:flex;align-items:center;gap:5px">{{ icons.icon("zap") }} Conversion tracking</strong>
+              Append a click ID (<code class="font-mono text-xs">unigo_id</code>) to the destination URL so leads and sales can be attributed to this link.
+            </span>
+          </label>
+
+          <div class="flex flex-col gap-2">
+            <details class="opt-details" data-panel="utm" {% if values.utm_source or values.utm_medium or values.utm_campaign or values.utm_term or values.utm_content or values.ref_param %}open{% endif %}>
+              <summary>
+                <span class="sum-left">{{ icons.icon("utm") }} UTM parameters</span>
+                <span class="flex items-center gap-2">{% if values.utm_source or values.utm_campaign %}<span class="badge badge-blue">Configured</span>{% endif %}{{ icons.icon("chevron-down", "chev") }}</span>
+              </summary>
+              <div class="opt-body">
+                {% if utm_templates|length > 0 %}
+                <div class="field">
+                  <label class="label" for="lb-utm-template">Apply a saved template</label>
+                  <select class="select sm" id="lb-utm-template" data-utm-template>
+                    <option value="">Choose a UTM template…</option>
+                    {% for t in utm_templates %}
+                    <option value="{{ t.id }}"
+                            data-utm_source="{{ t.utm_source or '' }}" data-utm_medium="{{ t.utm_medium or '' }}"
+                            data-utm_campaign="{{ t.utm_campaign or '' }}" data-utm_term="{{ t.utm_term or '' }}"
+                            data-utm_content="{{ t.utm_content or '' }}" data-ref="{{ t.ref_param or '' }}">{{ t.name }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                {% endif %}
+                <div class="opt-grid">
+                  <div><label class="label" for="lb-utm-source">UTM source</label><input class="input sm" id="lb-utm-source" name="utm_source" value="{{ values.utm_source }}" placeholder="newsletter"></div>
+                  <div><label class="label" for="lb-utm-medium">UTM medium</label><input class="input sm" id="lb-utm-medium" name="utm_medium" value="{{ values.utm_medium }}" placeholder="email"></div>
+                  <div><label class="label" for="lb-utm-campaign">UTM campaign</label><input class="input sm" id="lb-utm-campaign" name="utm_campaign" value="{{ values.utm_campaign }}" placeholder="summer-launch"></div>
+                  <div><label class="label" for="lb-utm-term">UTM term</label><input class="input sm" id="lb-utm-term" name="utm_term" value="{{ values.utm_term }}" placeholder="short links"></div>
+                  <div><label class="label" for="lb-utm-content">UTM content</label><input class="input sm" id="lb-utm-content" name="utm_content" value="{{ values.utm_content }}" placeholder="hero-button"></div>
+                  <div><label class="label" for="lb-ref">Ref parameter</label><input class="input sm" id="lb-ref" name="ref" value="{{ values.ref_param }}" placeholder="unigo"></div>
+                </div>
+                <p class="hint">These parameters are merged into the destination URL at redirect time. Incoming query parameters still override them.</p>
+              </div>
+            </details>
+
+            <details class="opt-details" data-panel="targeting" {% if values.ios or values.android or values.geo|length > 0 %}open{% endif %}>
+              <summary>
+                <span class="sum-left">{{ icons.icon("target") }} Geo &amp; device targeting</span>
+                <span class="flex items-center gap-2">{% if values.geo|length > 0 or values.ios or values.android %}<span class="badge badge-blue">Configured</span>{% endif %}{{ icons.icon("chevron-down", "chev") }}</span>
+              </summary>
+              <div class="opt-body">
+                <div class="opt-grid">
+                  <div><label class="label" for="lb-ios">iOS destination</label><input class="input sm mono" id="lb-ios" name="ios" value="{{ values.ios }}" placeholder="https://apps.apple.com/…"></div>
+                  <div><label class="label" for="lb-android">Android destination</label><input class="input sm mono" id="lb-android" name="android" value="{{ values.android }}" placeholder="https://play.google.com/…"></div>
+                </div>
+                <div class="divider"></div>
+                <div class="section-label"><span>Country rules</span><span>2-letter country code → destination URL</span></div>
+                <div data-geo-rows>
+                  {% for row in values.geo %}
+                  <div class="geo-row">
+                    <input class="input sm mono" name="geo_country" value="{{ row.country }}" placeholder="US" maxlength="2" aria-label="Country code">
+                    <input class="input sm mono" name="geo_url" value="{{ row.url }}" placeholder="https://example.com/us" aria-label="Destination URL">
+                    <button type="button" class="icon-btn-danger" data-geo-remove aria-label="Remove rule">{{ icons.icon("x") }}</button>
+                  </div>
+                  {% endfor %}
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" data-geo-add>{{ icons.icon("plus") }} Add country rule</button>
+                <p class="hint">Visitors from a listed country are sent to its destination. Everyone else goes to the main destination (or their device destination, checked first).</p>
+              </div>
+            </details>
+
+            <details class="opt-details" data-panel="og" {% if values.title or values.description or values.image or values.video or values.proxy or values.rewrite %}open{% endif %}>
+              <summary>
+                <span class="sum-left">{{ icons.icon("eye") }} Social previews &amp; cloaking</span>
+                <span class="flex items-center gap-2">{% if values.title or values.description or values.image %}<span class="badge badge-blue">Configured</span>{% endif %}{{ icons.icon("chevron-down", "chev") }}</span>
+              </summary>
+              <div class="opt-body">
+                <div class="field"><label class="label" for="lb-title">Title</label><input class="input sm" id="lb-title" name="title" value="{{ values.title }}" placeholder="A short, catchy title" maxlength="200"></div>
+                <div class="field"><label class="label" for="lb-desc">Description</label><input class="input sm" id="lb-desc" name="description" value="{{ values.description }}" placeholder="What will people find when they click?" maxlength="1000"></div>
+                <div class="opt-grid mb-3">
+                  <div><label class="label" for="lb-image">Social image URL</label><input class="input sm mono" id="lb-image" name="image" value="{{ values.image }}" placeholder="https://…/og.png"></div>
+                  <div><label class="label" for="lb-video">Social video URL</label><input class="input sm mono" id="lb-video" name="video" value="{{ values.video }}" placeholder="https://…/video.mp4"></div>
+                </div>
+                <label class="checkbox-row mb-2"><input type="checkbox" name="proxy" value="1" {% if values.proxy %}checked{% endif %}><span class="checkbox-text"><strong>Proxy social preview for bots</strong> — serve your custom title, description and image to crawlers instead of the destination's own metadata.</span></label>
+                <label class="checkbox-row"><input type="checkbox" name="rewrite" value="1" {% if values.rewrite %}checked{% endif %}><span class="checkbox-text"><strong>Cloak link (iframe forwarding)</strong> — keep the short URL visible in the address bar while showing the destination page inside an iframe.</span></label>
+              </div>
+            </details>
+
+            <details class="opt-details" data-panel="expiry" {% if values.expires_at_input or values.expired_url %}open{% endif %}>
+              <summary>
+                <span class="sum-left">{{ icons.icon("clock") }} Expiration</span>
+                <span class="flex items-center gap-2">{% if values.expires_at_input %}<span class="badge badge-blue">Configured</span>{% endif %}{{ icons.icon("chevron-down", "chev") }}</span>
+              </summary>
+              <div class="opt-body">
+                <div class="opt-grid">
+                  <div>
+                    <label class="label" for="lb-expires">Expires at (UTC)</label>
+                    <input class="input sm" id="lb-expires" name="expires_at" type="datetime-local" value="{{ values.expires_at_input }}">
+                  </div>
+                  <div>
+                    <label class="label" for="lb-expired-url">Redirect when expired</label>
+                    <input class="input sm mono" id="lb-expired-url" name="expired_url" value="{{ values.expired_url }}" placeholder="https://example.com/ended">
+                  </div>
+                </div>
+                <p class="hint">After this time the link stops redirecting. Optionally send expired visitors to another URL; otherwise they'll see an “expired” page.</p>
+              </div>
+            </details>
+
+            <details class="opt-details" data-panel="password" {% if values.password or values.has_password %}open{% endif %}>
+              <summary>
+                <span class="sum-left">{{ icons.icon("lock") }} Password protection</span>
+                <span class="flex items-center gap-2">{% if values.has_password %}<span class="badge badge-blue">Protected</span>{% endif %}{{ icons.icon("chevron-down", "chev") }}</span>
+              </summary>
+              <div class="opt-body">
+                <label class="label" for="lb-password">Password</label>
+                <div class="pw-wrap">
+                  <input class="input sm" id="lb-password" name="password" type="password" value="{{ values.password }}" placeholder="{% if is_edit and values.has_password %}Leave blank to keep the current password{% else %}Leave blank for no password{% endif %}" autocomplete="new-password">
+                  <button type="button" class="pw-toggle" data-pw-toggle aria-label="Show password">{{ icons.icon("eye") }}</button>
+                </div>
+                {% if is_edit and values.has_password %}
+                <label class="checkbox-row mt-3"><input type="checkbox" name="remove_password" value="1" {% if values.remove_password %}checked{% endif %}><span class="checkbox-text">Remove password protection from this link</span></label>
+                {% endif %}
+                <p class="hint">Visitors must enter the password before being redirected. Unlock attempts are rate limited.</p>
+              </div>
+            </details>
+
+            <details class="opt-details" data-panel="limits" {% if values.max_clicks %}open{% endif %}>
+              <summary>
+                <span class="sum-left">{{ icons.icon("hash") }} Click limit</span>
+                <span class="flex items-center gap-2">{% if values.max_clicks %}<span class="badge badge-blue">Configured</span>{% endif %}{{ icons.icon("chevron-down", "chev") }}</span>
+              </summary>
+              <div class="opt-body">
+                <label class="label" for="lb-max-clicks">Maximum clicks</label>
+                <input class="input sm" id="lb-max-clicks" name="max_clicks" type="number" min="1" step="1" value="{{ values.max_clicks }}" placeholder="No limit">
+                <p class="hint">Once the link reaches this many clicks it stops redirecting and shows a “limit reached” page.</p>
+              </div>
+            </details>
+
+            <details class="opt-details" data-panel="advanced" {% if values.comments or values.do_index %}open{% endif %}>
+              <summary>
+                <span class="sum-left">{{ icons.icon("gear") }} Advanced</span>
+                <span class="flex items-center gap-2">{{ icons.icon("chevron-down", "chev") }}</span>
+              </summary>
+              <div class="opt-body">
+                <div class="field"><label class="label" for="lb-comments">Comments</label><input class="input sm" id="lb-comments" name="comments" value="{{ values.comments }}" placeholder="Internal notes for your team" maxlength="1000"></div>
+                <label class="checkbox-row"><input type="checkbox" name="do_index" value="1" {% if values.do_index %}checked{% endif %}><span class="checkbox-text"><strong>Allow search engine indexing</strong> — by default all short links send <code class="font-mono text-xs">X-Robots-Tag: noindex</code>.</span></label>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div class="builder-right">
+          <div class="builder-preview-panel">
+            <div>
+              <label class="label" for="lb-folder">{{ icons.icon("folder") }} Folder <span class="optional">· optional</span></label>
+              <select class="select sm" id="lb-folder" name="folder_id">
+                <option value="">No folder</option>
+                {% for f in folders %}<option value="{{ f.id }}" {% if values.folder_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+              </select>
+            </div>
+
+            <div class="qr-preview-box">
+              <img data-preview-qr src="/api/qr/preview?text={{ (scheme ~ '://' ~ values.domain ~ '/' ~ (values.key or 'link') ~ '?qr=1')|urlencode }}&amp;size=148" alt="QR code preview" width="74" height="74">
+              <div class="qr-preview-meta">
+                <strong>QR code</strong>
+                <span>Automatically generated for this link. Scans are tracked separately.</span>
+              </div>
+            </div>
+
+            <div>
+              <div class="section-label"><span>Link preview</span><span>Share card</span></div>
+              <div class="preview-card">
+                <div class="preview-thumb">
+                  <img data-preview-thumb-img alt="" hidden>
+                  <div class="preview-fallback" data-preview-thumb-fallback>
+                    {{ icons.icon("link") }}
+                    <span>Social preview</span>
+                  </div>
+                </div>
+                <div class="preview-body">
+                  <div class="preview-domain" data-preview-domain>{{ values.domain }}</div>
+                  <div class="preview-title" data-preview-title>{{ values.title or (values.url|prettyurl) or 'Your link title' }}</div>
+                  <div class="preview-desc" data-preview-desc>{{ values.description or 'Add a title and description to make your link stand out when shared.' }}</div>
+                </div>
+              </div>
+              <div class="preview-short">
+                {{ icons.icon("link") }} <span data-preview-link>{{ values.domain }}/{{ values.key }}</span>
+                <button type="button" class="copy-btn" data-copy-short aria-label="Copy short link">{{ icons.icon("copy") }}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="builder-foot">
+        <div class="builder-features">
+          <button type="button" class="feat-btn {% if values.utm_source or values.utm_campaign %}on{% endif %}" data-open-panel="utm">{{ icons.icon("utm") }} UTM</button>
+          <button type="button" class="feat-btn {% if values.ios or values.android or values.geo|length > 0 %}on{% endif %}" data-open-panel="targeting">{{ icons.icon("target") }} Targeting</button>
+          <button type="button" class="feat-btn {% if values.title or values.description or values.image %}on{% endif %}" data-open-panel="og">{{ icons.icon("eye") }} Social preview</button>
+          <button type="button" class="feat-btn {% if values.expires_at_input %}on{% endif %}" data-open-panel="expiry">{{ icons.icon("clock") }} Expiration</button>
+          <button type="button" class="feat-btn {% if values.has_password or values.password %}on{% endif %}" data-open-panel="password">{{ icons.icon("lock") }} Password</button>
+          <button type="button" class="feat-btn {% if values.max_clicks %}on{% endif %}" data-open-panel="limits">{{ icons.icon("hash") }} Click limit</button>
+          <button type="button" class="feat-btn" data-open-panel="advanced">{{ icons.icon("gear") }} Advanced</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" class="btn btn-ghost" data-modal-close>Cancel</button>
+          <button type="submit" class="btn btn-primary">
+            <span class="htmx-indicator spinner" style="width:13px;height:13px"></span>
+            {% if is_edit %}Save changes{% else %}Create link{% endif %} {{ icons.icon("arrow-right") }}
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+<template id="geo-row-template">
+  <div class="geo-row">
+    <input class="input sm mono" name="geo_country" placeholder="US" maxlength="2" aria-label="Country code">
+    <input class="input sm mono" name="geo_url" placeholder="https://example.com/us" aria-label="Destination URL">
+    <button type="button" class="icon-btn-danger" data-geo-remove aria-label="Remove rule"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </div>
+</template>

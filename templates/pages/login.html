@@ -1,0 +1,55 @@
+{% extends "layout/public.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}Log in · UniGo{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+  <div class="auth-top">
+    <a class="brand" href="/">
+      <span class="brand-mark"><img src="/assets/favicon.svg" alt="" width="30" height="30"></span>
+      <span>UniGo</span>
+    </a>
+    <button type="button" class="theme-toggle" data-theme-toggle aria-label="Toggle dark mode">
+      <span class="sun-icon">{{ icons.icon("sun") }}</span>
+      <span class="moon-icon">{{ icons.icon("moon") }}</span>
+    </button>
+  </div>
+  <main class="auth-main">
+    <div class="auth-box">
+      <div class="auth-head">
+        <h1>Log in to your UniGo account</h1>
+        <p>Welcome back — enter your details to continue.</p>
+      </div>
+      <div class="auth-card">
+        {% if error %}
+        <div class="form-error mb-4">{{ icons.icon("alert") }} <span>{{ error }}</span></div>
+        {% endif %}
+        <form method="post" action="/login" class="flex flex-col gap-4">
+          <input type="hidden" name="next" value="{{ next or '' }}">
+          <div>
+            <label class="label" for="email">Email</label>
+            <input class="input" id="email" name="email" type="email" value="{{ email or '' }}" placeholder="you@company.com" autocomplete="email" required autofocus>
+          </div>
+          <div>
+            <div class="flex items-center justify-between" style="margin-bottom:6px">
+              <label class="label" for="password" style="margin-bottom:0">Password</label>
+            </div>
+            <div class="pw-wrap">
+              <input class="input" id="password" name="password" type="password" placeholder="Your password" autocomplete="current-password" required>
+              <button type="button" class="pw-toggle" data-pw-toggle aria-label="Show password">{{ icons.icon("eye") }}</button>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-lg btn-block">Log in {{ icons.icon("arrow-right") }}</button>
+        </form>
+      </div>
+      <p class="auth-alt">
+        {% if disable_signups %}
+        New accounts are disabled on this instance.
+        {% else %}
+        Don't have an account? <a href="/register{% if next %}?next={{ next|urlencode }}{% endif %}">Sign up</a>
+        {% endif %}
+      </p>
+    </div>
+  </main>
+  <p class="auth-foot">© {{ year }} UniGo · Self-hosted link attribution</p>
+</div>
+{% endblock %}

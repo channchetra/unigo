@@ -1,0 +1,30 @@
+{% import "_icons.html" as icons %}
+<div class="modal-backdrop">
+  <div class="modal modal-sm" role="dialog" aria-modal="true" aria-label="QR code">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">{{ icons.icon("qr") }} QR code</div>
+        <div class="modal-sub">{{ link.domain }}/{{ link.key }}</div>
+      </div>
+      <button type="button" class="btn btn-ghost btn-icon btn-sm" data-modal-close aria-label="Close">{{ icons.icon("x") }}</button>
+    </div>
+    <div class="modal-body">
+      <div class="qr-layout" data-qr-modal data-link-id="{{ link.id }}">
+        <div class="qr-frame">
+          <img data-qr-img src="/api/qr/{{ link.id }}?size=512" alt="QR code for {{ short_url }}">
+        </div>
+        <div class="qr-controls">
+          <label class="color-pick">Foreground <input type="color" data-qr-color value="#000000" aria-label="QR foreground color"></label>
+          <label class="color-pick">Background <input type="color" data-qr-bg value="#ffffff" aria-label="QR background color"></label>
+        </div>
+        <div class="qr-short">{{ short_url }}?qr=1</div>
+        <div class="flex gap-2 flex-wrap justify-center">
+          <a class="btn btn-secondary btn-sm" data-qr-download-svg href="/api/qr/{{ link.id }}?format=svg&amp;download=1">{{ icons.icon("download") }} Download SVG</a>
+          <a class="btn btn-secondary btn-sm" data-qr-download-png href="/api/qr/{{ link.id }}?format=png&amp;download=1">{{ icons.icon("download") }} Download PNG</a>
+          <button type="button" class="btn btn-secondary btn-sm" data-copy="{{ short_url }}?qr=1">{{ icons.icon("copy") }} Copy link</button>
+        </div>
+        <p class="hint text-center" style="margin-top:0">The QR code encodes <code class="font-mono">?qr=1</code> so scans are tracked as QR clicks in your analytics.</p>
+      </div>
+    </div>
+  </div>
+</div>

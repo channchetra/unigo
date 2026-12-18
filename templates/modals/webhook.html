@@ -1,0 +1,41 @@
+{% import "_icons.html" as icons %}
+<div class="modal-backdrop">
+  <div class="modal modal-md" role="dialog" aria-modal="true" aria-label="{{ 'Edit webhook' if is_edit else 'Create webhook' }}">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">{{ icons.icon("webhook") }} {% if is_edit %}Edit webhook{% else %}Create a webhook{% endif %}</div>
+        <div class="modal-sub">We POST JSON events signed with HMAC-SHA256 in the <span class="font-mono">X-Unigo-Signature</span> header.</div>
+      </div>
+      <button type="button" class="btn btn-ghost btn-icon btn-sm" data-modal-close aria-label="Close">{{ icons.icon("x") }}</button>
+    </div>
+    <form hx-post="{% if is_edit %}/{{ ws.slug }}/settings/webhooks/{{ values.id }}{% else %}/{{ ws.slug }}/settings/webhooks{% endif %}" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]" method="post" action="{% if is_edit %}/{{ ws.slug }}/settings/webhooks/{{ values.id }}{% else %}/{{ ws.slug }}/settings/webhooks{% endif %}">
+      <div class="modal-body">
+        {% if error %}<div class="form-error mb-4">{{ icons.icon("alert") }} <span>{{ error }}</span></div>{% endif %}
+        <div class="field">
+          <label class="label" for="wh-name">Name</label>
+          <input class="input" id="wh-name" name="name" value="{{ values.name }}" placeholder="e.g. CRM sync" maxlength="60" required autofocus>
+        </div>
+        <div class="field">
+          <label class="label" for="wh-url">Endpoint URL</label>
+          <input class="input mono" id="wh-url" name="url" value="{{ values.url }}" placeholder="https://example.com/webhooks/unigo" required>
+        </div>
+        <div class="field">
+          <label class="label">Events</label>
+          <div class="flex flex-col gap-2">
+            {% for t in triggers_all %}
+            <label class="checkbox-row">
+              <input type="checkbox" name="trigger" value="{{ t[0] }}" {% if t[0] in values.triggers %}checked{% endif %}>
+              <span class="checkbox-text"><strong class="font-mono text-xs">{{ t[0] }}</strong> — {{ t[1] }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="form-info">{{ icons.icon("info") }} <span>{% if is_edit %}Saving resets the failure counter and re-enables this webhook.{% else %}A signing secret is generated automatically. Failed deliveries are retried only on the next event.{% endif %}</span></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-modal-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">{{ icons.icon("save") }} {{ 'Save changes' if is_edit else 'Create webhook' }}</button>
+      </div>
+    </form>
+  </div>
+</div>

@@ -1,0 +1,32 @@
+{% import "_icons.html" as icons %}
+<div class="modal-backdrop">
+  <div class="modal modal-md" role="dialog" aria-modal="true" aria-label="Import links">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">{{ icons.icon("upload") }} Import links</div>
+        <div class="modal-sub">Paste CSV rows with a header row that includes a <code class="font-mono">url</code> column.</div>
+      </div>
+      <button type="button" class="btn btn-ghost btn-icon btn-sm" data-modal-close aria-label="Close">{{ icons.icon("x") }}</button>
+    </div>
+    <form hx-post="/{{ ws.slug }}/links/import" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]" method="post" action="/{{ ws.slug }}/links/import">
+      <div class="modal-body">
+        {% if errors|length > 0 %}
+        <div class="form-error mb-3">{{ icons.icon("alert") }}<div>{% for e in errors[:8] %}<div>{{ e }}</div>{% endfor %}{% if errors|length > 8 %}<div>…and {{ errors|length - 8 }} more</div>{% endif %}</div></div>
+        {% endif %}
+        {% if result and result.created > 0 %}
+        <div class="form-success mb-3">{{ icons.icon("check-circle") }} Imported {{ result.created }} link(s){% if result.skipped > 0 %}, skipped {{ result.skipped }}{% endif %}.</div>
+        {% endif %}
+        <label class="label" for="csv-input">CSV data</label>
+        <textarea class="textarea mono" id="csv-input" name="csv" rows="9" placeholder="url,key,title,tags,folder&#10;https://example.com/launch,launch,Launch page,marketing;product,Campaigns" required autofocus>{{ csv }}</textarea>
+        <p class="hint">Supported columns: <code class="font-mono">url</code> (required), <code class="font-mono">key</code>, <code class="font-mono">domain</code>, <code class="font-mono">title</code>, <code class="font-mono">description</code>, <code class="font-mono">tags</code> (semicolon separated) and <code class="font-mono">folder</code> (existing folder name). Missing keys are generated automatically.</p>
+      </div>
+      <div class="modal-foot">
+        <span class="text-xs text-subtle">Respects your plan's link limit</span>
+        <div class="flex gap-2">
+          <button type="button" class="btn btn-ghost" data-modal-close>Close</button>
+          <button type="submit" class="btn btn-primary">{{ icons.icon("upload") }} Import links</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>

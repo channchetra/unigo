@@ -1,0 +1,148 @@
+{% import "_icons.html" as icons %}
+{% set back_slug = ws.slug if ws else (workspaces[0].slug if workspaces and workspaces|length > 0 else '') %}
+<aside class="sidebar" id="sidebar">
+  <div class="rail">
+    <div class="rail-top">
+      <a href="/" class="rail-logo" aria-label="UniGo home">
+        <span class="brand-mark"><img src="/assets/favicon.svg" alt="UniGo" width="32" height="32"></span>
+      </a>
+      {% if ws %}
+      <div class="dropdown">
+        <button type="button" class="rail-btn rail-avatar" data-menu-toggle aria-label="Switch workspace" title="Switch workspace">
+          {% if ws.logo_url %}
+          <span class="avatar"><img src="{{ ws.logo_url }}" alt="" onerror="this.parentElement.textContent='{{ ws.name|initials }}'"></span>
+          {% else %}
+          <span class="avatar g{{ (ws.slug|length % 6) + 1 }}">{{ ws.name|initials }}</span>
+          {% endif %}
+        </button>
+        <div class="menu left">
+          <div class="menu-label">Workspaces</div>
+          {% for w in workspaces %}
+          <a class="menu-item {% if w.id == ws.id %}active{% endif %}" href="/{{ w.slug }}/links" data-menu-close>
+            <span class="avatar sm g{{ loop.index0 % 6 + 1 }}">{{ w.name|initials }}</span>
+            <span class="grow min-w-0">
+              <span class="truncate" style="display:block">{{ w.name }}</span>
+            </span>
+            {% if w.id == ws.id %}<span class="badge badge-gray">{{ w.plan|planname }}</span>{% endif %}
+          </a>
+          {% endfor %}
+          <div class="menu-sep"></div>
+          <a class="menu-item" href="/{{ ws.slug }}/settings" data-menu-close>{{ icons.icon("gear") }} Workspace settings</a>
+          <button type="button" class="menu-item" hx-get="/workspaces/new" hx-target="#modal-root" hx-swap="innerHTML" data-menu-close>{{ icons.icon("plus") }} Create workspace</button>
+        </div>
+      </div>
+      <a href="/{{ ws.slug }}/links" class="rail-btn {% if nav_area == 'links' %}active{% endif %}" title="Short Links" aria-label="Short Links">
+        {{ icons.icon("compass") }}
+      </a>
+      <a href="/{{ ws.slug }}/settings" class="rail-btn {% if nav_area == 'workspaceSettings' %}active{% endif %}" title="Workspace settings" aria-label="Workspace settings">
+        {{ icons.icon("gear") }}
+      </a>
+      {% endif %}
+    </div>
+    <div class="rail-bottom">
+      <div class="dropdown">
+        <button type="button" class="rail-btn rail-avatar" data-menu-toggle aria-label="Account menu" title="Account">
+          {% if user.avatar_url %}
+          <span class="avatar round"><img src="{{ user.avatar_url }}" alt="" onerror="this.parentElement.textContent='{{ user.name|initials }}'"></span>
+          {% else %}
+          <span class="avatar round">{{ user.name|initials }}</span>
+          {% endif %}
+        </button>
+        <div class="menu left up">
+          <div class="menu-user">
+            <div class="name">{{ user.name }}</div>
+            <div class="email">{{ user.email }}</div>
+          </div>
+          <div class="menu-sep"></div>
+          <a class="menu-item" href="/account/settings" data-menu-close>{{ icons.icon("user") }} Account settings</a>
+          <div class="menu-label">Theme</div>
+          <div style="display:flex; gap:4px; padding:2px 6px 6px">
+            <button type="button" class="btn btn-ghost btn-sm" style="flex:1; padding:0 6px" data-theme-set="light">{{ icons.icon("sun") }} Light</button>
+            <button type="button" class="btn btn-ghost btn-sm" style="flex:1; padding:0 6px" data-theme-set="dark">{{ icons.icon("moon") }} Dark</button>
+            <button type="button" class="btn btn-ghost btn-sm" style="flex:1; padding:0 6px" data-theme-set="system">{{ icons.icon("monitor") }} Auto</button>
+          </div>
+          <div class="menu-sep"></div>
+          <form method="post" action="/logout">
+            <button type="submit" class="menu-item danger">{{ icons.icon("logout") }} Log out</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sidebar-panel">
+    <div class="panel-scroll">
+      {% if nav_area == 'workspaceSettings' %}
+        <div class="panel-head">
+          <a href="/{{ ws.slug }}/links" class="panel-back" aria-label="Back to links">{{ icons.icon("chevron-left") }}</a>
+          <span class="panel-title">Settings</span>
+        </div>
+        <div class="nav-group">
+          <div class="nav-group-label">Workspace</div>
+          <a class="nav-item {% if active_nav == 'settings_general' %}active{% endif %}" href="/{{ ws.slug }}/settings">{{ icons.icon("gear") }} General</a>
+          <a class="nav-item {% if active_nav == 'settings_billing' %}active{% endif %}" href="/{{ ws.slug }}/settings/billing">{{ icons.icon("receipt") }} Billing</a>
+          <a class="nav-item {% if active_nav == 'settings_domains' %}active{% endif %}" href="/{{ ws.slug }}/domains">{{ icons.icon("globe") }} Domains</a>
+          <a class="nav-item {% if active_nav == 'settings_members' %}active{% endif %}" href="/{{ ws.slug }}/settings/members">{{ icons.icon("users") }} Members</a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-group-label">Developer</div>
+          <a class="nav-item {% if active_nav == 'settings_tokens' %}active{% endif %}" href="/{{ ws.slug }}/settings/tokens">{{ icons.icon("key") }} API Keys</a>
+          <a class="nav-item {% if active_nav == 'settings_webhooks' %}active{% endif %}" href="/{{ ws.slug }}/settings/webhooks">{{ icons.icon("webhook") }} Webhooks</a>
+        </div>
+      {% elif nav_area == 'userSettings' %}
+        <div class="panel-head">
+          {% if back_slug %}<a href="/{{ back_slug }}/links" class="panel-back" aria-label="Back to workspace">{{ icons.icon("chevron-left") }}</a>{% endif %}
+          <span class="panel-title">Account</span>
+        </div>
+        <div class="nav-group">
+          <div class="nav-group-label">Account</div>
+          <a class="nav-item {% if active_nav == 'account_general' %}active{% endif %}" href="/account/settings">{{ icons.icon("gear") }} General</a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-group-label">Workspaces</div>
+          {% for w in workspaces %}
+          <a class="nav-item" href="/{{ w.slug }}/links">
+            <span class="avatar sm g{{ loop.index0 % 6 + 1 }}">{{ w.name|initials }}</span> {{ w.name }}
+          </a>
+          {% endfor %}
+          <button type="button" class="nav-item" hx-get="/workspaces/new" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("plus") }} Create workspace</button>
+        </div>
+      {% else %}
+        <div class="panel-head">
+          <span class="panel-title">Short Links</span>
+        </div>
+        <div class="nav-group">
+          <a class="nav-item {% if active_nav == 'links' %}active{% endif %}" href="/{{ ws.slug }}/links">{{ icons.icon("link") }} Links</a>
+          <a class="nav-item {% if active_nav == 'domains' %}active{% endif %}" href="/{{ ws.slug }}/domains">{{ icons.icon("globe") }} Domains</a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-group-label">Insights</div>
+          <a class="nav-item {% if active_nav == 'analytics' %}active{% endif %}" href="/{{ ws.slug }}/analytics">{{ icons.icon("chart") }} Analytics</a>
+          <a class="nav-item {% if active_nav == 'events' %}active{% endif %}" href="/{{ ws.slug }}/events">{{ icons.icon("cursor") }} Events</a>
+          <a class="nav-item {% if active_nav == 'customers' %}active{% endif %}" href="/{{ ws.slug }}/customers">{{ icons.icon("user") }} Customers</a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-group-label">Library</div>
+          <a class="nav-item {% if active_nav == 'folders' %}active{% endif %}" href="/{{ ws.slug }}/folders">{{ icons.icon("folder") }} Folders</a>
+          <a class="nav-item {% if active_nav == 'tags' %}active{% endif %}" href="/{{ ws.slug }}/tags">{{ icons.icon("tag") }} Tags</a>
+          <a class="nav-item {% if active_nav == 'utm' %}active{% endif %}" href="/{{ ws.slug }}/utm">{{ icons.icon("utm") }} UTM Templates</a>
+        </div>
+      {% endif %}
+    </div>
+    {% if ws and nav_area != 'userSettings' %}
+    <div class="panel-bottom">
+      <div class="usage-card">
+        <div class="usage-top">
+          <span class="usage-plan"><span class="dot"></span>{{ plan_def.name }} plan</span>
+          <span class="usage-nums">{{ usage.links|num }} / {{ limits.links|num }} links</span>
+        </div>
+        <div class="progress"><div class="progress-bar {% if links_pct > 90 %}over{% elif links_pct > 75 %}warn{% endif %}" style="width: {{ links_pct }}%"></div></div>
+        <a class="usage-link" href="/{{ ws.slug }}/settings/billing">
+          <span>Manage plan &amp; usage</span>
+          {{ icons.icon("arrow-up-right") }}
+        </a>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</aside>

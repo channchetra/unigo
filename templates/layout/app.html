@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page_title }} · {% if ws %}{{ ws.name }} · {% endif %}UniGo</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/Satoshi-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/css/app.css?v={{ app_version }}">
+  <script>(function(){try{var t=localStorage.getItem('unigo-theme')||'system';var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d)document.documentElement.classList.add('dark');}catch(e){}})();</script>
+</head>
+<body class="app-body">
+  <div id="page-loading"></div>
+  <div class="app-shell">
+    {% include "partials/sidebar.html" %}
+    <div class="sidebar-overlay" id="sidebar-overlay"></div>
+    <div class="app-main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="btn btn-ghost btn-icon mobile-menu-btn" data-sidebar-open aria-label="Open menu">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" x2="20" y1="7" y2="7"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="17" y2="17"/></svg>
+          </button>
+          {% block topbar_left %}<span class="topbar-title">{{ page_title }}</span>{% endblock %}
+        </div>
+        <div class="topbar-actions">{% block topbar_actions %}{% endblock %}</div>
+      </header>
+      <main class="app-content">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+  <div id="modal-root"></div>
+  <div id="toasts" class="toast-stack"></div>
+  {% if flash %}<script>window.__UNIGO_FLASH__ = {{ flash|jsonsafe }};</script>{% endif %}
+  <script src="/assets/js/htmx.min.js?v={{ app_version }}" defer></script>
+  <script src="/assets/js/app.js?v={{ app_version }}" defer></script>
+</body>
+</html>

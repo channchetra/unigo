@@ -1,0 +1,25 @@
+{% extends "layout/public.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}{{ heading }} · UniGo{% endblock %}
+{% block content %}
+<div class="status-brand">
+  <a class="brand" href="{{ app_url or '/' }}">
+    <span class="brand-mark"><img src="/assets/favicon.svg" alt="" width="30" height="30"></span>
+    <span>UniGo</span>
+  </a>
+</div>
+<main class="status-wrap">
+  <div class="status-card">
+    <div class="status-bubble">{{ icons.icon(icon or "globe", "icon") }}</div>
+    <h1>{{ heading }}</h1>
+    <p>{{ message }}</p>
+    {% if key %}
+    <div class="status-key">{{ icons.icon("link") }} <span>/{{ key }}</span></div>
+    {% endif %}
+    <div class="status-actions">
+      <a class="btn btn-primary" href="{{ app_url or '/' }}">Try UniGo today {{ icons.icon("arrow-right") }}</a>
+    </div>
+    <div class="status-foot">Powered by UniGo · Short links, supercharged</div>
+  </div>
+</main>
+{% endblock %}

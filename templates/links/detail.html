@@ -1,0 +1,71 @@
+{% extends "layout/app.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}/{{ link.key }} · {{ ws.name }}{% endblock %}
+{% block topbar_left %}<span class="topbar-title">/{{ link.key }}</span>{% endblock %}
+{% block topbar_actions %}
+<button type="button" class="btn btn-secondary btn-sm" hx-get="/{{ ws.slug }}/links/edit?id={{ link.id }}" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("pencil") }} Edit link</button>
+<button type="button" class="btn btn-secondary btn-sm" hx-get="/{{ ws.slug }}/links/{{ link.id }}/qr" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("qr") }} QR code</button>
+<button type="button" class="btn btn-primary btn-sm" hx-get="/{{ ws.slug }}/links/new" hx-target="#modal-root" hx-swap="innerHTML" data-open-builder data-builder-base="/{{ ws.slug }}/links/new">{{ icons.icon("plus") }} Create link</button>
+{% endblock %}
+{% block content %}
+<a class="back-link" href="/{{ ws.slug }}/links">{{ icons.icon("arrow-left") }} All links</a>
+
+<div class="detail-card">
+  <div class="detail-head" style="margin-bottom:0">
+    <div class="detail-main">
+      <span class="link-favicon accent-{{ (link.key|length % 5) + 1 }}" style="width:46px;height:46px;font-size:19px">{{ (link.title or link.domain)[:1]|upper }}</span>
+      <div class="min-w-0">
+        <div class="detail-title">{{ link.title or (link.url|prettyurl) }}</div>
+        <div class="detail-short">
+          <span>{{ short_url }}</span>
+          <button type="button" class="copy-btn" data-copy="{{ short_url }}" aria-label="Copy short link">{{ icons.icon("copy") }}</button>
+          <a class="copy-btn" href="{{ short_url }}" target="_blank" rel="noopener noreferrer" aria-label="Open short link">{{ icons.icon("external") }}</a>
+        </div>
+        <div class="detail-dest">{{ icons.icon("arrow-up-right") }} <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.url }}</a></div>
+        <div class="detail-badges">
+          {% if link.archived %}<span class="badge badge-gray">{{ icons.icon("archive") }} Archived</span>{% endif %}
+          {% if link.password_hash %}<span class="badge badge-gray">{{ icons.icon("lock") }} Password protected</span>{% endif %}
+          {% if link.expires_at %}<span class="badge badge-gray">{{ icons.icon("clock") }} Expires {{ link.expires_at|fdatetime }}</span>{% endif %}
+          {% if link.max_clicks %}<span class="badge badge-gray">{{ icons.icon("hash") }} Limit {{ link.clicks }}/{{ link.max_clicks }}</span>{% endif %}
+          {% if link.track_conversion %}<span class="badge badge-blue">{{ icons.icon("zap") }} Conversion tracking</span>{% endif %}
+          {% if link.rewrite %}<span class="badge badge-gray">{{ icons.icon("eye") }} Cloaked</span>{% endif %}
+          {% if link.proxy %}<span class="badge badge-gray">{{ icons.icon("shield") }} Bot proxy</span>{% endif %}
+          {% if link.do_index %}<span class="badge badge-gray">Indexable</span>{% endif %}
+          {% if link.geo %}<span class="badge badge-gray">{{ icons.icon("target") }} Geo targeting</span>{% endif %}
+          {% if link.ios or link.android %}<span class="badge badge-gray">{{ icons.icon("smartphone") }} Device targeting</span>{% endif %}
+          {% if link.utm_source or link.utm_campaign or link.utm_medium %}<span class="badge badge-gray">{{ icons.icon("utm") }} UTM parameters</span>{% endif %}
+          {% if folder_name %}<span class="tag-chip tag-gray">{{ icons.icon("folder") }} {{ folder_name }}</span>{% endif %}
+          {% for t in tags %}<a class="tag-chip" data-color="{{ t.color }}" href="/{{ ws.slug }}/links?tag={{ t.id }}">{{ t.name }}</a>{% endfor %}
+        </div>
+      </div>
+    </div>
+    <div class="detail-actions">
+      <button type="button" class="btn btn-secondary btn-sm" data-copy="{{ short_url }}">{{ icons.icon("copy") }} Copy</button>
+      <button type="button" class="btn btn-secondary btn-sm" hx-post="/{{ ws.slug }}/links/{{ link.id }}/archive" hx-swap="none">{{ icons.icon("archive") }} {% if link.archived %}Restore{% else %}Archive{% endif %}</button>
+      <button type="button" class="btn btn-danger-ghost btn-sm" hx-post="/{{ ws.slug }}/links/{{ link.id }}/delete" hx-swap="none" hx-confirm="Delete /{{ link.key }}? Its analytics history will be removed. This can't be undone.">{{ icons.icon("trash") }} Delete</button>
+    </div>
+  </div>
+  <div class="kv-grid">
+    <div class="kv-item"><div class="k">Total clicks</div><div class="v">{{ link.clicks|num }}</div></div>
+    <div class="kv-item"><div class="k">Leads</div><div class="v">{{ link.leads|num }}</div></div>
+    <div class="kv-item"><div class="k">Sales</div><div class="v">{{ link.sales|num }}</div></div>
+    <div class="kv-item"><div class="k">Created</div><div class="v">{{ link.created_at|fdate }}</div></div>
+    <div class="kv-item"><div class="k">Last clicked</div><div class="v">{{ link.last_clicked_at|timeago if link.last_clicked_at else "Never" }}</div></div>
+    <div class="kv-item"><div class="k">Updated</div><div class="v">{{ link.updated_at|fdate }}</div></div>
+    <div class="kv-item"><div class="k">Expiration</div><div class="v">{{ link.expires_at|fdate if link.expires_at else "Never" }}</div></div>
+    <div class="kv-item"><div class="k">Click limit</div><div class="v">{{ link.max_clicks|num if link.max_clicks else "Unlimited" }}</div></div>
+  </div>
+</div>
+
+<div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+  <div class="flex items-center gap-2">
+    <h2 style="font-family:var(--font-display);font-size:18px;font-weight:650;letter-spacing:-0.02em">Link analytics</h2>
+    <span class="text-xs text-subtle">{{ analytics.interval_label }}</span>
+  </div>
+  <a class="btn btn-secondary btn-sm" href="/{{ ws.slug }}/events?link_id={{ link.id }}&amp;domain={{ link.domain }}">{{ icons.icon("cursor") }} View all events</a>
+</div>
+
+<div id="analytics-content">
+  {% include "analytics/_content.html" %}
+</div>
+{% endblock %}
