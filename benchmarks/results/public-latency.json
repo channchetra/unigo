@@ -1,0 +1,457 @@
+[
+  {
+    "name": "UniGo local (tracked redirect)",
+    "url": "http://localhost:3000/bench",
+    "kind": "redirect",
+    "n": 100,
+    "statuses": [
+      302
+    ],
+    "okStatuses": true,
+    "locations": [
+      "https://example.com/bench?unigo_id=KCo1d9E1teKKs26j",
+      "https://example.com/bench?unigo_id=1GbDJiy8JxFMdfPa"
+    ],
+    "warm_ttfb_ms": {
+      "min": 1.21,
+      "p50": 1.5,
+      "p95": 2.51,
+      "p99": 3.04,
+      "max": 3.59,
+      "mean": 1.66
+    },
+    "warm_total_ms": {
+      "min": 1.27,
+      "p50": 1.54,
+      "p95": 2.57,
+      "p99": 3.13,
+      "max": 3.64,
+      "mean": 1.71
+    },
+    "sequential_rate_rps": 584.8,
+    "cold": {
+      "connect_ms": {
+        "min": 1.06,
+        "p50": 1.31,
+        "p95": 24.01,
+        "p99": 24.01,
+        "max": 24.01,
+        "mean": 5.79
+      },
+      "tls_ms": {
+        "min": 0,
+        "p50": 0,
+        "p95": 0,
+        "p99": 0,
+        "max": 0,
+        "mean": 0
+      },
+      "ttfb_ms": {
+        "min": 3.44,
+        "p50": 4.73,
+        "p95": 28.38,
+        "p99": 28.38,
+        "max": 28.38,
+        "mean": 8.99
+      },
+      "total_ms": {
+        "min": 3.54,
+        "p50": 4.87,
+        "p95": 29.08,
+        "p99": 29.08,
+        "max": 29.08,
+        "mean": 9.22
+      }
+    },
+    "est_processing_ms": 0.19
+  },
+  {
+    "name": "UniGo local (no-track redirect)",
+    "url": "http://localhost:3000/bench",
+    "kind": "redirect",
+    "n": 100,
+    "statuses": [
+      302
+    ],
+    "okStatuses": true,
+    "locations": [
+      "https://example.com/bench"
+    ],
+    "warm_ttfb_ms": {
+      "min": 0.93,
+      "p50": 1.08,
+      "p95": 1.96,
+      "p99": 3.06,
+      "max": 4.34,
+      "mean": 1.22
+    },
+    "warm_total_ms": {
+      "min": 0.97,
+      "p50": 1.12,
+      "p95": 2,
+      "p99": 3.15,
+      "max": 4.4,
+      "mean": 1.27
+    },
+    "sequential_rate_rps": 787.4,
+    "cold": {
+      "connect_ms": {
+        "min": 0.93,
+        "p50": 1.18,
+        "p95": 3.97,
+        "p99": 3.97,
+        "max": 3.97,
+        "mean": 1.7
+      },
+      "tls_ms": {
+        "min": 0,
+        "p50": 0,
+        "p95": 0,
+        "p99": 0,
+        "max": 0,
+        "mean": 0
+      },
+      "ttfb_ms": {
+        "min": 2.91,
+        "p50": 3.92,
+        "p95": 6.18,
+        "p99": 6.18,
+        "max": 6.18,
+        "mean": 4.47
+      },
+      "total_ms": {
+        "min": 2.98,
+        "p50": 3.98,
+        "p95": 6.24,
+        "p99": 6.24,
+        "max": 6.24,
+        "mean": 4.54
+      }
+    },
+    "est_processing_ms": 0
+  },
+  {
+    "name": "TinyURL",
+    "url": "https://tinyurl.com/yqp7ct",
+    "kind": "redirect",
+    "n": 60,
+    "statuses": [
+      301
+    ],
+    "okStatuses": true,
+    "locations": [
+      "https://example.com/"
+    ],
+    "warm_ttfb_ms": {
+      "min": 57.92,
+      "p50": 67.92,
+      "p95": 84.81,
+      "p99": 92.2,
+      "max": 92.2,
+      "mean": 69.66
+    },
+    "warm_total_ms": {
+      "min": 58.01,
+      "p50": 68.07,
+      "p95": 84.91,
+      "p99": 92.33,
+      "max": 92.33,
+      "mean": 69.79
+    },
+    "sequential_rate_rps": 14.3,
+    "cold": {
+      "connect_ms": {
+        "min": 51.96,
+        "p50": 52.53,
+        "p95": 58.38,
+        "p99": 58.38,
+        "max": 58.38,
+        "mean": 53.77
+      },
+      "tls_ms": {
+        "min": 100.92,
+        "p50": 107.7,
+        "p95": 121.37,
+        "p99": 121.37,
+        "max": 121.37,
+        "mean": 111.01
+      },
+      "ttfb_ms": {
+        "min": 154.05,
+        "p50": 170.29,
+        "p95": 206.5,
+        "p99": 206.5,
+        "max": 206.5,
+        "mean": 177.49
+      },
+      "total_ms": {
+        "min": 154.89,
+        "p50": 170.49,
+        "p95": 206.7,
+        "p99": 206.7,
+        "max": 206.7,
+        "mean": 177.83
+      }
+    },
+    "est_processing_ms": 15.39
+  },
+  {
+    "name": "is.gd",
+    "url": "https://is.gd/AG3Hwv",
+    "kind": "redirect",
+    "n": 60,
+    "statuses": [
+      301
+    ],
+    "okStatuses": true,
+    "locations": [
+      "https://example.com/"
+    ],
+    "warm_ttfb_ms": {
+      "min": 282.05,
+      "p50": 286.09,
+      "p95": 295.1,
+      "p99": 437.26,
+      "max": 437.26,
+      "mean": 290.9
+    },
+    "warm_total_ms": {
+      "min": 282.26,
+      "p50": 286.17,
+      "p95": 295.18,
+      "p99": 437.39,
+      "max": 437.39,
+      "mean": 290.99
+    },
+    "sequential_rate_rps": 3.4,
+    "cold": {
+      "connect_ms": {
+        "min": 40.67,
+        "p50": 42.14,
+        "p95": 47.88,
+        "p99": 47.88,
+        "max": 47.88,
+        "mean": 43.49
+      },
+      "tls_ms": {
+        "min": 122.91,
+        "p50": 128.56,
+        "p95": 131.99,
+        "p99": 131.99,
+        "max": 131.99,
+        "mean": 127.45
+      },
+      "ttfb_ms": {
+        "min": 416.27,
+        "p50": 422.36,
+        "p95": 428.93,
+        "p99": 428.93,
+        "max": 428.93,
+        "mean": 422.33
+      },
+      "total_ms": {
+        "min": 416.46,
+        "p50": 422.6,
+        "p95": 429.11,
+        "p99": 429.11,
+        "max": 429.11,
+        "mean": 422.53
+      }
+    },
+    "est_processing_ms": 243.95
+  },
+  {
+    "name": "spoo.me",
+    "url": "https://spoo.me/a1nTBl",
+    "kind": "redirect",
+    "n": 60,
+    "statuses": [
+      302
+    ],
+    "okStatuses": true,
+    "locations": [
+      "https://example.com/"
+    ],
+    "warm_ttfb_ms": {
+      "min": 278.27,
+      "p50": 295.97,
+      "p95": 329.14,
+      "p99": 412.51,
+      "max": 412.51,
+      "mean": 299.72
+    },
+    "warm_total_ms": {
+      "min": 278.36,
+      "p50": 296.04,
+      "p95": 329.22,
+      "p99": 412.64,
+      "max": 412.64,
+      "mean": 299.81
+    },
+    "sequential_rate_rps": 3.3,
+    "cold": {
+      "connect_ms": {
+        "min": 41.09,
+        "p50": 43.33,
+        "p95": 297.86,
+        "p99": 297.86,
+        "max": 297.86,
+        "mean": 93.57
+      },
+      "tls_ms": {
+        "min": 87,
+        "p50": 98.14,
+        "p95": 342.45,
+        "p99": 342.45,
+        "max": 342.45,
+        "mean": 143.48
+      },
+      "ttfb_ms": {
+        "min": 393,
+        "p50": 417.85,
+        "p95": 687.39,
+        "p99": 687.39,
+        "max": 687.39,
+        "mean": 469.1
+      },
+      "total_ms": {
+        "min": 393.23,
+        "p50": 418.07,
+        "p95": 687.68,
+        "p99": 687.68,
+        "max": 687.68,
+        "mean": 469.33
+      }
+    },
+    "est_processing_ms": 252.64
+  },
+  {
+    "name": "clck.ru",
+    "url": "https://clck.ru/9Z93u",
+    "kind": "redirect",
+    "n": 60,
+    "statuses": [
+      302
+    ],
+    "okStatuses": true,
+    "locations": [
+      "https://sba.yandex.ru/redirect?url=https%3A%2F%2Fexample.com%2F&client=clck&request_id=1797601647048465-12428451264349243387&sign=9518ed511d1b63476ed8dd1b51661a9a",
+      "https://sba.yandex.ru/redirect?url=https%3A%2F%2Fexample.com%2F&client=clck&request_id=1797601647320250-2890712588962042292&sign=7e291f4743b340670f96c5d8f791d84e"
+    ],
+    "warm_ttfb_ms": {
+      "min": 256.45,
+      "p50": 271.3,
+      "p95": 338.67,
+      "p99": 1054.35,
+      "max": 1054.35,
+      "mean": 313.43
+    },
+    "warm_total_ms": {
+      "min": 260.73,
+      "p50": 275.57,
+      "p95": 344,
+      "p99": 1054.55,
+      "max": 1054.55,
+      "mean": 317.56
+    },
+    "sequential_rate_rps": 3.1,
+    "cold": {
+      "connect_ms": {
+        "min": 263.34,
+        "p50": 277.54,
+        "p95": 1264.43,
+        "p99": 1264.43,
+        "max": 1264.43,
+        "mean": 473.39
+      },
+      "tls_ms": {
+        "min": 777.44,
+        "p50": 818.88,
+        "p95": 2886.56,
+        "p99": 2886.56,
+        "max": 2886.56,
+        "mean": 1221.96
+      },
+      "ttfb_ms": {
+        "min": 1078.13,
+        "p50": 1181.36,
+        "p95": 3606.5,
+        "p99": 3606.5,
+        "max": 3606.5,
+        "mean": 1638.28
+      },
+      "total_ms": {
+        "min": 1078.35,
+        "p50": 1181.97,
+        "p95": 3606.74,
+        "p99": 3606.74,
+        "max": 3606.74,
+        "mean": 1638.7
+      }
+    },
+    "est_processing_ms": 0
+  },
+  {
+    "name": "Dub website dub.co (reference, not a redirect)",
+    "url": "https://dub.co/",
+    "kind": "page",
+    "n": 20,
+    "statuses": [
+      200
+    ],
+    "okStatuses": true,
+    "locations": [],
+    "warm_ttfb_ms": {
+      "min": 55.75,
+      "p50": 57.53,
+      "p95": 71.55,
+      "p99": 74.13,
+      "max": 74.13,
+      "mean": 60.18
+    },
+    "warm_total_ms": {
+      "min": 71.86,
+      "p50": 77.35,
+      "p95": 86.24,
+      "p99": 90.35,
+      "max": 90.35,
+      "mean": 78.95
+    },
+    "sequential_rate_rps": 12.7,
+    "cold": {
+      "connect_ms": {
+        "min": 53.04,
+        "p50": 56,
+        "p95": 657.18,
+        "p99": 657.18,
+        "max": 657.18,
+        "mean": 178.54
+      },
+      "tls_ms": {
+        "min": 108.46,
+        "p50": 109.9,
+        "p95": 711.9,
+        "p99": 711.9,
+        "max": 711.9,
+        "mean": 233.3
+      },
+      "ttfb_ms": {
+        "min": 173.29,
+        "p50": 190.88,
+        "p95": 785.46,
+        "p99": 785.46,
+        "max": 785.46,
+        "mean": 309.16
+      },
+      "total_ms": {
+        "min": 356.12,
+        "p50": 425.6,
+        "p95": 1056.59,
+        "p99": 1056.59,
+        "max": 1056.59,
+        "mean": 536.1
+      }
+    },
+    "est_processing_ms": 1.53
+  }
+]

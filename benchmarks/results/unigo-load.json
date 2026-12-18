@@ -1,0 +1,314 @@
+[
+  {
+    "name": "tracked c=1",
+    "group": "tracked",
+    "connections": 1,
+    "duration_s": 10,
+    "rps_avg": 762,
+    "rps_min": 685,
+    "rps_max": 824,
+    "total_requests": 7621,
+    "latency_ms_mean": 0.91,
+    "latency_ms_p50": 1,
+    "latency_ms_p90": 1,
+    "latency_ms_p97_5": 2,
+    "latency_ms_p99": 3,
+    "latency_ms_p99_9": 24,
+    "latency_ms_max": 39,
+    "non2xx": 7621,
+    "errors": 0,
+    "timeouts": 0,
+    "statuses": {
+      "302": {
+        "count": 7621
+      }
+    },
+    "throughput_kb_s": 140.7
+  },
+  {
+    "name": "tracked c=10",
+    "group": "tracked",
+    "connections": 10,
+    "duration_s": 10,
+    "rps_avg": 2512,
+    "rps_min": 2370,
+    "rps_max": 2731,
+    "total_requests": 25118,
+    "latency_ms_mean": 3.48,
+    "latency_ms_p50": 3,
+    "latency_ms_p90": 4,
+    "latency_ms_p97_5": 7,
+    "latency_ms_p99": 31,
+    "latency_ms_p99_9": 78,
+    "latency_ms_max": 102,
+    "non2xx": 25118,
+    "errors": 0,
+    "timeouts": 0,
+    "statuses": {
+      "302": {
+        "count": 25118
+      }
+    },
+    "throughput_kb_s": 463.6
+  },
+  {
+    "name": "tracked c=50",
+    "group": "tracked",
+    "connections": 50,
+    "duration_s": 10,
+    "rps_avg": 2546,
+    "rps_min": 2373,
+    "rps_max": 2770,
+    "total_requests": 28005,
+    "latency_ms_mean": 19.13,
+    "latency_ms_p50": 16,
+    "latency_ms_p90": 23,
+    "latency_ms_p97_5": 74,
+    "latency_ms_p99": 94,
+    "latency_ms_p99_9": 119,
+    "latency_ms_max": 138,
+    "non2xx": 28005,
+    "errors": 0,
+    "timeouts": 0,
+    "statuses": {
+      "302": {
+        "count": 28005
+      }
+    },
+    "throughput_kb_s": 469.9
+  },
+  {
+    "name": "tracked c=100",
+    "group": "tracked",
+    "connections": 100,
+    "duration_s": 10,
+    "rps_avg": 2529,
+    "rps_min": 2176,
+    "rps_max": 2844,
+    "total_requests": 25280,
+    "latency_ms_mean": 39.01,
+    "latency_ms_p50": 33,
+    "latency_ms_p90": 63,
+    "latency_ms_p97_5": 107,
+    "latency_ms_p99": 124,
+    "latency_ms_p99_9": 151,
+    "latency_ms_max": 174,
+    "non2xx": 25280,
+    "errors": 0,
+    "timeouts": 0,
+    "statuses": {
+      "302": {
+        "count": 25280
+      }
+    },
+    "throughput_kb_s": 466.6
+  },
+  {
+    "name": "tracked c=200",
+    "group": "tracked",
+    "connections": 200,
+    "duration_s": 8,
+    "rps_avg": 2407,
+    "rps_min": 1908,
+    "rps_max": 2787,
+    "total_requests": 19250,
+    "latency_ms_mean": 82.53,
+    "latency_ms_p50": 71,
+    "latency_ms_p90": 130,
+    "latency_ms_p97_5": 177,
+    "latency_ms_p99": 277,
+    "latency_ms_p99_9": 475,
+    "latency_ms_max": 504,
+    "non2xx": 19250,
+    "errors": 0,
+    "timeouts": 0,
+    "statuses": {
+      "302": {
+        "count": 19250
+      }
+    },
+    "throughput_kb_s": 444.1
+  },
+  {
+    "name": "no-track c=1",
+    "group": "no-track",
+    "connections": 1,
+    "duration_s": 10,
+    "rps_avg": 1031,
+    "rps_min": 771,
+    "rps_max": 1129,
+    "total_requests": 10314,
+    "latency_ms_mean": 0.28,
+    "latency_ms_p50": 0,
+    "latency_ms_p90": 1,
+    "latency_ms_p97_5": 1,
+    "latency_ms_p99": 2,
+    "latency_ms_p99_9": 4,
+    "latency_ms_max": 182,
+    "non2xx": 10314,
+    "errors": 0,
+    "timeouts": 0,
+    "statuses": {
+      "302": {
+        "count": 10314
+      }
+    },
+    "throughput_kb_s": 164.2
+  },
+  {
+    "name": "no-track c=10",
+    "group": "no-track",
+    "connections": 10,
+    "duration_s": 10,
+    "rps_avg": 6200,
+    "rps_min": 5681,
+    "rps_max": 6878,
+    "total_requests": 68197,
+    "latency_ms_mean": 1.16,
+    "latency_ms_p50": 1,
+    "latency_ms_p90": 2,
+    "latency_ms_p97_5": 2,
+    "latency_ms_p99": 3,
+    "latency_ms_p99_9": 5,
+    "latency_ms_max": 13,
+    "non2xx": 68197,
+    "errors": 0,
+    "timeouts": 0,
+    "statuses": {
+      "302": {
+        "count": 68197
+      }
+    },
+    "throughput_kb_s": 986.8
+  },
+  {
+    "name": "no-track c=50",
+    "group": "no-track",
+    "connections": 50,
+    "duration_s": 10,
+    "rps_avg": 7063,
+    "rps_min": 6659,
+    "rps_max": 7460,
+    "total_requests": 77692,
+    "latency_ms_mean": 6.58,
+    "latency_ms_p50": 6,
+    "latency_ms_p90": 9,
+    "latency_ms_p97_5": 11,
+    "latency_ms_p99": 13,
+    "latency_ms_p99_9": 17,
+    "latency_ms_max": 45,
+    "non2xx": 77692,
+    "errors": 0,
+    "timeouts": 0,
+    "statuses": {
+      "302": {
+        "count": 77692
+      }
+    },
+    "throughput_kb_s": 1124.1
+  },
+  {
+    "name": "no-track c=100",
+    "group": "no-track",
+    "connections": 100,
+    "duration_s": 10,
+    "rps_avg": 7016,
+    "rps_min": 6177,
+    "rps_max": 7802,
+    "total_requests": 70152,
+    "latency_ms_mean": 13.77,
+    "latency_ms_p50": 13,
+    "latency_ms_p90": 19,
+    "latency_ms_p97_5": 23,
+    "latency_ms_p99": 26,
+    "latency_ms_p99_9": 70,
+    "latency_ms_max": 128,
+    "non2xx": 70152,
+    "errors": 0,
+    "timeouts": 0,
+    "statuses": {
+      "302": {
+        "count": 70152
+      }
+    },
+    "throughput_kb_s": 1116.7
+  },
+  {
+    "name": "no-track c=200",
+    "group": "no-track",
+    "connections": 200,
+    "duration_s": 8,
+    "rps_avg": 6474,
+    "rps_min": 4422,
+    "rps_max": 7269,
+    "total_requests": 51787,
+    "latency_ms_mean": 30.42,
+    "latency_ms_p50": 29,
+    "latency_ms_p90": 42,
+    "latency_ms_p97_5": 50,
+    "latency_ms_p99": 56,
+    "latency_ms_p99_9": 376,
+    "latency_ms_max": 417,
+    "non2xx": 51787,
+    "errors": 0,
+    "timeouts": 0,
+    "statuses": {
+      "302": {
+        "count": 51787
+      }
+    },
+    "throughput_kb_s": 1030.5
+  },
+  {
+    "name": "health c=1",
+    "group": "health",
+    "connections": 1,
+    "duration_s": 8,
+    "rps_avg": 911,
+    "rps_min": 882,
+    "rps_max": 952,
+    "total_requests": 7289,
+    "latency_ms_mean": 0.47,
+    "latency_ms_p50": 0,
+    "latency_ms_p90": 1,
+    "latency_ms_p97_5": 2,
+    "latency_ms_p99": 2,
+    "latency_ms_p99_9": 4,
+    "latency_ms_max": 11,
+    "non2xx": 0,
+    "errors": 0,
+    "timeouts": 0,
+    "statuses": {
+      "200": {
+        "count": 7289
+      }
+    },
+    "throughput_kb_s": 295.4
+  },
+  {
+    "name": "health c=50",
+    "group": "health",
+    "connections": 50,
+    "duration_s": 8,
+    "rps_avg": 6916,
+    "rps_min": 6415,
+    "rps_max": 7672,
+    "total_requests": 55326,
+    "latency_ms_mean": 6.73,
+    "latency_ms_p50": 7,
+    "latency_ms_p90": 10,
+    "latency_ms_p97_5": 13,
+    "latency_ms_p99": 14,
+    "latency_ms_p99_9": 23,
+    "latency_ms_max": 39,
+    "non2xx": 0,
+    "errors": 0,
+    "timeouts": 0,
+    "statuses": {
+      "200": {
+        "count": 55326
+      }
+    },
+    "throughput_kb_s": 2242
+  }
+]

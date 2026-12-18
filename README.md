@@ -24,6 +24,7 @@ The UX/UI is modelled on [Dub](https://github.com/dubinc/dub) (`dub.link`), whil
 | [Workspaces, groups & domains](docs/workspaces-groups-domains.md) | Multi-workspace model, roles & permission matrix, invites, user groups and access reconciliation, custom domains and Host routing |
 | [Dokploy deployment files](deploy/dokploy/README.md) | Compose stack built from your repo, environment, domains, custom domains and troubleshooting |
 | [HA reference stack](deploy/ha/README.md) | Caddy load balancer + 2× UniGo + shared `sqld` + Valkey, failover check and production notes |
+| [Speed benchmarks](docs/benchmarks.md) | Measured redirect latency & throughput vs public shorteners, UniGo load-test tables, Dub Vercel-checkpoint caveat, scripts in `benchmarks/` |
 
 ---
 
