@@ -1,12 +1,12 @@
 {% extends "layout/app.html" %}
 {% import "_icons.html" as icons %}
-{% block title %}Members · {{ ws.name }}{% endblock %}
-{% block topbar_left %}<span class="topbar-title">Members</span>{% endblock %}
+{% block title %}Members &amp; groups · {{ ws.name }}{% endblock %}
+{% block topbar_left %}<span class="topbar-title">Members &amp; groups</span>{% endblock %}
 {% block content %}
 <div class="page-head" style="margin-top:2px">
   <div>
-    <h1>Members</h1>
-    <p class="sub">Collaborate on links and analytics. Invites are shareable links valid for 7 days — no email service required.</p>
+    <h1>Members &amp; groups</h1>
+    <p class="sub">Collaborate on links and analytics. Invite people directly, or grant access to a group so its members join automatically.</p>
   </div>
 </div>
 <div class="settings-layout">
@@ -14,9 +14,9 @@
     <div class="card-header" style="padding:16px 20px">
       <div>
         <div class="card-title">Workspace members</div>
-        <div class="card-sub">{{ members|length }} of {{ member_limit }} seats used on the {{ plan_def.name }} plan</div>
+        <div class="card-sub">{{ members|length }} {{ members|length|plural("member") }} — direct members and people with access through groups</div>
       </div>
-      <span class="badge badge-gray">{{ icons.icon("users") }} {{ members|length }} / {{ member_limit }}</span>
+      <span class="badge badge-gray">{{ icons.icon("users") }} {{ members|length }}</span>
     </div>
     <div class="members-list">
       {% for m in members %}
@@ -29,13 +29,14 @@
           {% endif %}
           <div class="min-w-0">
             <div class="member-name">{{ m.name }} {% if m.user_id == user.id %}<span class="text-xs text-subtle" style="font-weight:400">(you)</span>{% endif %}</div>
-            <div class="member-email">{{ m.email }} · joined {{ m.created_at|fdate }}</div>
+            <div class="member-email">{{ m.email }} · joined {{ m.created_at|fdate }}{% if m.via_group %} · via group {{ m.via_group }}{% endif %}</div>
           </div>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
           {% if m.role == 'owner' %}
             <span class="badge badge-inverted">{{ icons.icon("star") }} Owner</span>
           {% else %}
+            {% if m.via_group %}<span class="badge badge-blue" title="Access granted through the group {{ m.via_group }}">{{ icons.icon("users") }} {{ m.via_group }}</span>{% endif %}
             {% if is_owner %}
             <form hx-post="/{{ ws.slug }}/settings/members/{{ m.user_id }}/role" hx-swap="none" method="post" action="/{{ ws.slug }}/settings/members/{{ m.user_id }}/role">
               <select name="role" class="select sm" style="width:auto" aria-label="Role for {{ m.name }}" onchange="this.form.requestSubmit()">
@@ -46,7 +47,7 @@
             {% else %}
             <span class="badge badge-gray">{{ m.role|capitalize }}</span>
             {% endif %}
-            {% if is_manager and (is_owner or m.role == 'member') %}
+            {% if is_manager and not m.via_group and (is_owner or m.role == 'member') %}
             <button type="button" class="btn btn-danger-ghost btn-sm" hx-post="/{{ ws.slug }}/settings/members/{{ m.user_id }}/remove" hx-swap="none" hx-confirm="Remove {{ m.name }} from {{ ws.name }}?">{{ icons.icon("trash") }} Remove</button>
             {% endif %}
           {% endif %}
@@ -57,6 +58,59 @@
   </div>
 
   {% if is_manager %}
+  <div class="settings-card">
+    <h2>Group access</h2>
+    <p class="desc">Grant one of your groups access to this workspace. Every member of the group joins with the chosen role, and people you add to the group later get access automatically.</p>
+    {% if groups|length > 0 %}
+    <div class="members-list mt-4" style="border:1px solid var(--border-subtle);border-radius:10px;overflow:hidden">
+      {% for g in groups %}
+      <div class="member-row" style="padding:11px 14px">
+        <div class="member-info">
+          <span class="avatar sm g{{ loop.index0 % 6 + 1 }}">{{ g.name|initials }}</span>
+          <div class="min-w-0">
+            <div class="member-name">{{ g.name }} <span class="badge badge-gray" style="margin-left:4px">{{ g.role }}</span></div>
+            <div class="member-email">{{ g.member_count }} {{ g.member_count|plural("member") }} · owned by {{ g.owner_name }}{% if g.description %} · {{ g.description }}{% endif %}</div>
+          </div>
+        </div>
+        {% if is_owner or g.owned_by_me %}
+        <button type="button" class="btn btn-danger-ghost btn-sm" hx-post="/{{ ws.slug }}/settings/groups/{{ g.group_id }}/revoke" hx-swap="none" hx-confirm="Revoke access for the group &quot;{{ g.name }}&quot;? Members who only had access through this group will be removed from {{ ws.name }}.">{{ icons.icon("x") }} Revoke</button>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if available_groups|length > 0 %}
+    <form class="mt-4" hx-post="/{{ ws.slug }}/settings/groups" hx-swap="none" method="post" action="/{{ ws.slug }}/settings/groups">
+      <div class="form-grid-2" style="align-items:end">
+        <div>
+          <label class="label" for="grp-grant-id">Group you own</label>
+          <select class="select" id="grp-grant-id" name="group_id" required>
+            {% for g in available_groups %}
+            <option value="{{ g.id }}">{{ g.name }} — {{ g.member_count }} {{ g.member_count|plural("member") }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="label" for="grp-grant-role">Role in this workspace</label>
+          <select class="select" id="grp-grant-role" name="role">
+            <option value="member">Member — manage links &amp; view analytics</option>
+            {% if is_owner %}<option value="admin">Admin — manage settings, members &amp; domains</option>{% endif %}
+          </select>
+        </div>
+      </div>
+      <div class="form-actions" style="justify-content:flex-start">
+        <button type="submit" class="btn btn-primary">{{ icons.icon("users") }} Grant group access</button>
+        <a class="btn btn-ghost" href="/account/groups">Manage groups</a>
+      </div>
+    </form>
+    {% else %}
+    <div class="form-info mt-4">
+      {{ icons.icon("info") }}
+      <span>{% if groups|length > 0 %}All of your groups already have access to this workspace. <a class="link" href="/account/groups">Create another group</a> to share with more teammates.{% else %}You don't have any groups available yet. <a class="link" href="/account/groups">Create a group in Account → Groups</a>, add members, then come back to grant it access.{% endif %}</span>
+    </div>
+    {% endif %}
+  </div>
+
   <div class="settings-card">
     <h2>Invite people</h2>
     <p class="desc">Create invite links and share them however you like. Whoever opens an invite link can join this workspace with the role you choose.</p>
@@ -106,11 +160,12 @@
   {% endif %}
 
   <div class="settings-card">
-    <h2>Roles explained</h2>
+    <h2>Roles &amp; access explained</h2>
     <div class="usage-list mt-4">
-      <div class="usage-row-top" style="margin-bottom:0"><span class="name">{{ icons.icon("star") }} Owner</span><span class="val">Full control, billing/plan, can delete the workspace</span></div>
+      <div class="usage-row-top" style="margin-bottom:0"><span class="name">{{ icons.icon("star") }} Owner</span><span class="val">Full control, can delete the workspace, manage admins and group access</span></div>
       <div class="usage-row-top" style="margin-bottom:0"><span class="name">{{ icons.icon("shield") }} Admin</span><span class="val">Manage links, domains, members, API keys &amp; webhooks</span></div>
       <div class="usage-row-top" style="margin-bottom:0"><span class="name">{{ icons.icon("user") }} Member</span><span class="val">Create &amp; edit links, view analytics, manage library</span></div>
+      <div class="usage-row-top" style="margin-bottom:0"><span class="name">{{ icons.icon("users") }} Group access</span><span class="val">Group owners manage membership in Account → Groups. Changing a member's role here makes them a direct member.</span></div>
     </div>
   </div>
 </div>

@@ -76,8 +76,13 @@
   </div>
 
   <div class="settings-card">
-    <h2>Your workspaces</h2>
-    <p class="desc">You're a member of {{ workspaces|length }} {{ workspaces|length|plural("workspace") }}. Switch or create workspaces from the workspace menu in the sidebar.</p>
+    <div class="flex items-center justify-between gap-3 flex-wrap">
+      <div style="flex:1;min-width:240px">
+        <h2>Your workspaces</h2>
+        <p class="desc">You're a member of {{ workspaces|length }} {{ workspaces|length|plural("workspace") }} — owned by you or shared with you directly or through a group. Switch or create workspaces from the workspace menu in the sidebar.</p>
+      </div>
+      <a class="btn btn-secondary btn-sm" href="/account/groups">{{ icons.icon("users") }} Manage groups</a>
+    </div>
     <div class="members-list mt-4" style="border:1px solid var(--border-subtle);border-radius:10px;overflow:hidden">
       {% for w in workspaces %}
       <div class="member-row" style="padding:11px 14px">

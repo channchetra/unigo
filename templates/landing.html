@@ -13,7 +13,7 @@
       <a href="#features">Features</a>
       <a href="#analytics">Analytics</a>
       <a href="#targeting">Targeting</a>
-      <a href="#pricing">Pricing</a>
+      <a href="#free">Free</a>
       <a href="#faq">FAQ</a>
     </nav>
     <div class="landing-actions">
@@ -53,7 +53,7 @@
     </div>
     <div class="hero-meta rise rise-3">
       <span>{{ icons.icon("check-circle") }} Free &amp; open to self-host</span>
-      <span>{{ icons.icon("check-circle") }} No credit card required</span>
+      <span>{{ icons.icon("check-circle") }} Every feature included — no plans</span>
       <span>{{ icons.icon("check-circle") }} Your data stays yours</span>
     </div>
   </div>
@@ -237,7 +237,7 @@ curl -X POST {{ app_url }}/api/v1/links \
   -d <span class="c2">'{"url":"https://example.com/sale","key":"sale"}'</span></div>
       </div>
     </div>
-    <div class="bento-card span-12" id="selfhosted">
+    <div class="bento-card span-8" id="selfhosted">
       <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:28px;align-items:center">
         <div>
           <span class="bento-icon">{{ icons.icon("server") }}</span>
@@ -249,6 +249,20 @@ curl -X POST {{ app_url }}/api/v1/links \
           <div class="cell"><strong>{{ icons.icon("database") }} SQLite (WAL)</strong><code>zero-config storage</code></div>
           <div class="cell"><strong>{{ icons.icon("layers") }} Valkey</strong><code>cache · queue · limits</code></div>
           <div class="cell"><strong>{{ icons.icon("code") }} HTMX frontend</strong><code>no build step needed</code></div>
+          <div class="cell"><strong>{{ icons.icon("rocket") }} Docker + Dokploy</strong><code>production-ready deploys</code></div>
+          <div class="cell"><strong>{{ icons.icon("sparkles") }} Free forever</strong><code>every feature included</code></div>
+        </div>
+      </div>
+    </div>
+    <div class="bento-card span-4" id="workspaces">
+      <span class="bento-icon">{{ icons.icon("users") }}</span>
+      <h3>Multi-workspace by user, group &amp; domain</h3>
+      <p>Run separate workspaces per brand, team or client — each with its own links, domains and analytics. Share access with direct members or user groups, and route every custom domain to the workspace that owns it.</p>
+      <div class="bento-visual">
+        <div class="mini-target" style="grid-template-columns:1fr">
+          <div class="cell"><strong>{{ icons.icon("user") }} User</strong><code>owns &amp; belongs to many workspaces</code></div>
+          <div class="cell"><strong>{{ icons.icon("users") }} Group</strong><code>one grant → many workspaces</code></div>
+          <div class="cell"><strong>{{ icons.icon("globe") }} Domain</strong><code>go.brand.com → its workspace</code></div>
         </div>
       </div>
     </div>
@@ -368,32 +382,36 @@ curl -X POST {{ app_url }}/api/v1/links \
   </div>
 </section>
 
-<section class="section" id="pricing">
+<section class="section" id="free">
   <div class="section-head">
-    <span class="eyebrow">{{ icons.icon("card") }} Pricing</span>
-    <h2>Simple pricing. Self-hosted freedom.</h2>
-    <p>UniGo runs on your infrastructure, so plans are simply local usage guardrails — there is no payment provider and nothing to cancel.</p>
+    <span class="eyebrow">{{ icons.icon("sparkles") }} Free forever</span>
+    <h2>Every feature. No pricing. No lock-in.</h2>
+    <p>UniGo is fully self-hosted and completely free. There are no plans, seats, usage caps or paid add-ons — every workspace gets the entire platform.</p>
   </div>
-  <div class="pricing-grid">
-    {% for plan in plans %}
-    <div class="price-card {% if plan.highlighted %}featured{% endif %}">
-      {% if plan.highlighted %}<span class="price-badge">{{ icons.icon("sparkles") }} Most popular</span>{% endif %}
-      <div class="price-name">
-        {% if plan.id == 'free' %}{{ icons.icon("sparkles") }}{% elif plan.id == 'pro' %}{{ icons.icon("zap") }}{% else %}{{ icons.icon("rocket") }}{% endif %}
-        {{ plan.name }}
-      </div>
-      <div class="price-amount"><strong>{{ plan.price }}</strong><span>/ {{ plan.period }}</span></div>
-      <p class="price-tag">{{ plan.tagline }}</p>
-      <a class="btn {% if plan.highlighted %}btn-primary{% else %}btn-secondary{% endif %} btn-block" href="{{ '/login' if signups_disabled and not user else '/register' }}">{% if user %}Open dashboard{% elif signups_disabled %}Log in{% else %}Get started{% endif %} {{ icons.icon("arrow-right") }}</a>
-      <ul class="price-list">
-        {% for f in plan.features %}
-        <li>{{ icons.icon("check") }} {{ f }}</li>
-        {% endfor %}
+  <div class="free-banner">
+    <div class="free-head">
+      <div class="free-price"><strong>$0</strong><span>forever — for every workspace, team and domain</span></div>
+      <span class="badge badge-green">{{ icons.icon("check-circle") }} All features included</span>
+    </div>
+    <div class="free-grid">
+      <ul class="check-list">
+        <li>{{ icons.icon("check-circle") }} Unlimited links, clicks &amp; analytics</li>
+        <li>{{ icons.icon("check-circle") }} Unlimited workspaces, members &amp; groups</li>
+        <li>{{ icons.icon("check-circle") }} Unlimited custom domains &amp; QR codes</li>
+        <li>{{ icons.icon("check-circle") }} Password, expiry &amp; click-limit controls</li>
+      </ul>
+      <ul class="check-list">
+        <li>{{ icons.icon("check-circle") }} Geo &amp; device targeting, cloaking &amp; OG previews</li>
+        <li>{{ icons.icon("check-circle") }} Conversion tracking, leads &amp; revenue attribution</li>
+        <li>{{ icons.icon("check-circle") }} Scoped API keys, REST API &amp; signed webhooks</li>
+        <li>{{ icons.icon("check-circle") }} CSV import/export, tags, folders &amp; UTM templates</li>
       </ul>
     </div>
-    {% endfor %}
+    <div class="free-foot">
+      <a class="btn btn-primary btn-lg" href="{{ dashboard_url if user else ('/login' if signups_disabled else '/register') }}">{% if user %}Open dashboard{% elif signups_disabled %}Log in{% else %}Get started free{% endif %} {{ icons.icon("arrow-right") }}</a>
+      <p class="pricing-note" style="margin-top:0;text-align:left">No vendor lock-in. Your data lives in SQLite on your own server — export your links and analytics whenever you want, or move it anywhere.</p>
+    </div>
   </div>
-  <p class="pricing-note">Self-hosted edition — workspace owners can switch plans anytime from Billing. No charges, ever.</p>
 </section>
 
 <section class="section section-tight" id="faq">
@@ -409,6 +427,14 @@ curl -X POST {{ app_url }}/api/v1/links \
     <details class="faq-item">
       <summary>Do I need Valkey or Redis to run UniGo?{{ icons.icon("plus") }}</summary>
       <div class="faq-a">No. Valkey is optional. When <code>VALKEY_URL</code> is configured, UniGo uses Valkey for link caching, rate limiting, click deduplication and a click ingestion queue. Without it, UniGo falls back to an in-process cache and writes clicks straight to SQLite — everything keeps working.</div>
+    </details>
+    <details class="faq-item">
+      <summary>Is UniGo really free? What's the catch?{{ icons.icon("plus") }}</summary>
+      <div class="faq-a">There is no catch and no pricing. UniGo is self-hosted, so you run it on your own server and every feature is included: unlimited links, workspaces, members, groups, domains, API keys and webhooks. There are no plans to upgrade, no seat limits and no vendor lock-in.</div>
+    </details>
+    <details class="faq-item">
+      <summary>Can I manage multiple brands, teams or clients?{{ icons.icon("plus") }}</summary>
+      <div class="faq-a">Yes. Every user can own and belong to as many workspaces as they like. Each workspace keeps its own links, custom domains, analytics, tags, folders, API keys and webhooks. Share a workspace with direct members or user groups — granting a group access adds its members automatically — and point each custom domain at the workspace that owns it; UniGo resolves the right workspace from the Host header.</div>
     </details>
     <details class="faq-item">
       <summary>Can I use my own domain for short links?{{ icons.icon("plus") }}</summary>
@@ -461,7 +487,7 @@ curl -X POST {{ app_url }}/api/v1/links \
         <a href="#features">Features</a>
         <a href="#analytics">Analytics</a>
         <a href="#targeting">Targeting</a>
-        <a href="#pricing">Pricing</a>
+        <a href="#free">Free forever</a>
       </div>
       <div class="footer-col">
         <h4>Platform</h4>
@@ -484,7 +510,7 @@ curl -X POST {{ app_url }}/api/v1/links \
         <h4>Resources</h4>
         <a href="#analytics">Analytics preview</a>
         <a href="#faq">How it works</a>
-        <a href="#pricing">Plans</a>
+        <a href="#free">Why it's free</a>
       </div>
     </div>
     <div class="footer-bottom">

@@ -9,7 +9,6 @@ use std::collections::HashMap;
 
 use crate::auth;
 use crate::models::{Folder, Link, LinkWithMeta, Tag, UtmTemplate, Workspace, LINK_COLUMNS};
-use crate::plans::plan_limits;
 use crate::services::webhooks::link_payload;
 use crate::util::*;
 
@@ -583,11 +582,9 @@ fn parse_builder_form(form: &FormData, mode: &str, existing: Option<&Link>) -> (
 pub fn resolve_tags(
     db: &crate::db::Db,
     ws_id: &str,
-    plan: &str,
     tag_ids: &[String],
     new_names: &[String],
 ) -> Result<Vec<String>, String> {
-    let limits = plan_limits(plan);
     let existing = workspace_tags(db, ws_id);
     let by_id: HashMap<&str, &Tag> = existing.iter().map(|t| (t.id.as_str(), t)).collect();
     let by_name: HashMap<String, &Tag> = existing
@@ -615,12 +612,6 @@ pub fn resolve_tags(
                 out.push(t.id.clone());
             }
             continue;
-        }
-        if tag_count >= limits.tags {
-            return Err(format!(
-                "You've reached your plan's tag limit ({}). Remove a tag or change plans in Billing.",
-                limits.tags
-            ));
         }
         let id = new_id("tag");
         let now = now_ms();
@@ -691,7 +682,6 @@ fn validate_and_save(
     draft: LinkDraft,
 ) -> Result<(Link, Vec<String>), Vec<String>> {
     let mut errors: Vec<String> = Vec::new();
-    let limits = plan_limits(&ws.plan);
     let now = now_ms();
     let is_create = existing.is_none();
 
@@ -915,28 +905,8 @@ fn validate_and_save(
         }
     }
 
-    // Plan limits for new links
-    if is_create {
-        let active_links: i64 = state
-            .db
-            .with(|c| {
-                c.query_row(
-                    "SELECT COUNT(*) FROM links WHERE workspace_id = ?1 AND archived = 0",
-                    [&ws.id],
-                    |r| r.get(0),
-                )
-            })
-            .unwrap_or(0);
-        if active_links >= limits.links {
-            errors.push(format!(
-                "You've reached your plan's link limit ({} active links). Archive a link or change plans in Billing.",
-                limits.links
-            ));
-        }
-    }
-
     // Tags
-    let tag_ids = match resolve_tags(&state.db, &ws.id, &ws.plan, &draft.tag_ids, &draft.new_tags) {
+    let tag_ids = match resolve_tags(&state.db, &ws.id, &draft.tag_ids, &draft.new_tags) {
         Ok(ids) => ids,
         Err(e) => {
             errors.push(e);
@@ -1185,7 +1155,6 @@ async fn builder_context(
         "tags": workspace_tags(&state.db, &cx.ws.id),
         "folders": workspace_folders(&state.db, &cx.ws.id),
         "utm_templates": workspace_utm_templates(&state.db, &cx.ws.id),
-        "limits": plan_limits(&cx.ws.plan),
         "ws": cx.ws,
         "scheme": scheme,
     })

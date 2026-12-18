@@ -40,6 +40,16 @@ impl Db {
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.execute_batch(SCHEMA)?;
+        // Lightweight forward migration for databases created before group
+        // support existed.
+        let has_via_group = conn
+            .prepare("PRAGMA table_info(workspace_members)")?
+            .query_map([], |r| r.get::<_, String>("name"))?
+            .filter_map(|r| r.ok())
+            .any(|name| name == "via_group_id");
+        if !has_via_group {
+            conn.execute_batch("ALTER TABLE workspace_members ADD COLUMN via_group_id TEXT")?;
+        }
         Ok(Db {
             conn: Mutex::new(conn),
         })
@@ -184,7 +194,6 @@ CREATE TABLE IF NOT EXISTS workspaces (
   name TEXT NOT NULL,
   slug TEXT NOT NULL UNIQUE COLLATE NOCASE,
   logo_url TEXT,
-  plan TEXT NOT NULL DEFAULT 'pro',
   primary_domain TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
@@ -195,9 +204,37 @@ CREATE TABLE IF NOT EXISTS workspace_members (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   role TEXT NOT NULL DEFAULT 'member',
   created_at INTEGER NOT NULL,
+  via_group_id TEXT,
   PRIMARY KEY (workspace_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_members_user ON workspace_members(user_id);
+
+CREATE TABLE IF NOT EXISTS user_groups (
+  id TEXT PRIMARY KEY,
+  owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  description TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_user_groups_owner ON user_groups(owner_user_id);
+
+CREATE TABLE IF NOT EXISTS user_group_members (
+  group_id TEXT NOT NULL REFERENCES user_groups(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (group_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_group_members_user ON user_group_members(user_id);
+
+CREATE TABLE IF NOT EXISTS workspace_groups (
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  group_id TEXT NOT NULL REFERENCES user_groups(id) ON DELETE CASCADE,
+  role TEXT NOT NULL DEFAULT 'member',
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (workspace_id, group_id)
+);
+CREATE INDEX IF NOT EXISTS idx_workspace_groups_group ON workspace_groups(group_id);
 
 CREATE TABLE IF NOT EXISTS workspace_invites (
   id TEXT PRIMARY KEY,

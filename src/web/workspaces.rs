@@ -16,7 +16,6 @@ pub fn create_workspace(
     db: &Db,
     user_id: &str,
     name: &str,
-    plan: &str,
     default_domain: &str,
 ) -> Result<Workspace, String> {
     let name = name.trim();
@@ -55,9 +54,9 @@ pub fn create_workspace(
         }
         let id = crate::util::new_id("ws");
         tx.execute(
-            "INSERT INTO workspaces (id, name, slug, plan, primary_domain, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
-            rusqlite::params![id, name, slug, plan, default_domain, now],
+            "INSERT INTO workspaces (id, name, slug, primary_domain, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+            rusqlite::params![id, name, slug, default_domain, now],
         )?;
         tx.execute(
             "INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?1, ?2, 'owner', ?3)",
@@ -73,7 +72,6 @@ pub fn create_workspace(
             name: name.to_string(),
             slug,
             logo_url: None,
-            plan: plan.to_string(),
             primary_domain: default_domain.to_string(),
             created_at: now,
             updated_at: now,
@@ -106,7 +104,6 @@ pub async fn create(
         &state.db,
         &user.id,
         &name,
-        &state.config.default_plan,
         &state.config.default_domain,
     ) {
         Ok(ws) => {

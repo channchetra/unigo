@@ -7,7 +7,6 @@ use serde_json::json;
 use std::net::SocketAddr;
 
 use crate::auth;
-use crate::plans::PLANS;
 use crate::util::*;
 
 use super::common::*;
@@ -29,10 +28,8 @@ pub async fn landing(
     let extra = json!({
         "user": user,
         "dashboard_url": dashboard_url,
-        "plans": PLANS,
         "default_domain": state.config.default_domain,
         "kv": state.kv.status(),
-        "plan_name": crate::plans::plan_name(&state.config.default_plan),
         "signups_disabled": state.config.disable_signups,
         "page": page,
     });
@@ -275,7 +272,6 @@ pub async fn register_post(
         &state.db,
         &user_id,
         &workspace_name,
-        &state.config.default_plan,
         &state.config.default_domain,
     ) {
         Ok(ws) => {
@@ -386,7 +382,7 @@ pub async fn invite_accept(
         .db
         .with(|c| {
             c.query_row(
-                "SELECT id, name, slug, logo_url, plan, primary_domain, created_at, updated_at FROM workspaces WHERE id = ?1",
+                "SELECT id, name, slug, logo_url, primary_domain, created_at, updated_at FROM workspaces WHERE id = ?1",
                 [&workspace_id],
                 crate::models::Workspace::from_row,
             )
@@ -421,16 +417,6 @@ pub async fn invite_accept(
     if !already {
         let role = crate::models::parse_role(&role_str);
         let result = state.db.tx(|tx| {
-            // Respect the plan's member limit.
-            let count: i64 = tx.query_row(
-                "SELECT COUNT(*) FROM workspace_members WHERE workspace_id = ?1",
-                [&ws.id],
-                |r| r.get(0),
-            )?;
-            let limits = crate::plans::plan_limits(&ws.plan);
-            if count >= limits.members {
-                return Ok(false);
-            }
             tx.execute(
                 "INSERT OR IGNORE INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?1, ?2, ?3, ?4)",
                 rusqlite::params![ws.id, user.id, role.as_str(), now_ms()],
@@ -439,21 +425,10 @@ pub async fn invite_accept(
                 "UPDATE workspace_invites SET accepted_at = ?1, accepted_by = ?2 WHERE id = ?3",
                 rusqlite::params![now_ms(), user.id, invite_id],
             )?;
-            Ok(true)
+            Ok(())
         });
-        match result {
-            Ok(true) => {}
-            Ok(false) => {
-                return Ok(status_page(
-                    &state,
-                    &headers,
-                    StatusCode::FORBIDDEN,
-                    "Workspace is full",
-                    "This workspace has reached its plan's member limit.",
-                    403,
-                ));
-            }
-            Err(e) => return Err(AppError::internal(format!("invite accept failed: {e}"))),
+        if let Err(e) = result {
+            return Err(AppError::internal(format!("invite accept failed: {e}")));
         }
     }
     Ok(redirect_response(

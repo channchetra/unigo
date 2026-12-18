@@ -1,6 +1,8 @@
 # UniGo — Short links, supercharged
 
-**UniGo** is a modern, self-hosted link attribution platform: branded short links, real-time click analytics, QR codes, geo/device targeting, link controls (password, expiry, click limits), conversion tracking, a REST API and signed webhooks.
+**UniGo** is a modern, free and self-hosted link attribution platform: branded short links, real-time click analytics, QR codes, geo/device targeting, link controls (password, expiry, click limits), conversion tracking, a REST API and signed webhooks — with **multi-workspace access by user, group and domain**.
+
+> **Free forever, no vendor lock-in.** Every feature is included for every workspace: no pricing tiers, no plan limits, no seat caps and no paid add-ons. Your data lives in SQLite on your own server and can be exported at any time.
 
 The UX/UI is modelled on [Dub](https://github.com/dubinc/dub) (`dub.link`), while the redirector, password-gated links, expiry rules and rate limiting draw from [Cut](https://github.com/MendyLanda/cut). Unlike both, UniGo runs as **one lightweight Rust binary** with **no external services required**:
 
@@ -9,6 +11,16 @@ The UX/UI is modelled on [Dub](https://github.com/dubinc/dub) (`dub.link`), whil
 - **SQLite** (bundled, WAL mode) for storage — no Postgres/MySQL/PlanetScale
 - **Valkey** instead of Redis for caching, rate limiting, click dedup and the click ingestion queue — optional, with a transparent in-process fallback
 - Hand-built CSS design system inspired by Dub (Inter + Satoshi, light & dark mode, responsive)
+- **Production-ready**: hardened `docker-compose.prod.yml`, multi-arch image on GHCR, Dokploy template files and CI — see [Deployment](#production-deployment).
+
+## Documentation
+
+| Guide | Contents |
+| --- | --- |
+| [Production deployment](docs/deployment.md) | Docker Compose production stack, reverse proxy/TLS (Caddy, Nginx), **Dokploy**, binary + systemd, backups/restore, upgrades, scaling, troubleshooting |
+| [Configuration & operations](docs/configuration.md) | Every environment variable, Valkey behaviour, data directory, DNS verification, CLI, webhooks, health checks |
+| [Workspaces, groups & domains](docs/workspaces-groups-domains.md) | Multi-workspace model, roles & permission matrix, invites, user groups and access reconciliation, custom domains and Host routing |
+| [Dokploy deployment files](deploy/dokploy/README.md) | `template.toml`, Compose stack, catalog metadata and step-by-step Dokploy guide |
 
 ---
 
@@ -49,16 +61,20 @@ The UX/UI is modelled on [Dub](https://github.com/dubinc/dub) (`dub.link`), whil
 - Default domain provided by the deployment (`UNIGO_DEFAULT_DOMAIN`)
 - Add custom domains with DNS instructions (CNAME/A + TXT `_unigo.<domain>` verification via real DNS lookups with hickory-resolver)
 - Set primary domain, configure custom 404 and expired redirect URLs, remove domains (blocked while links exist)
-- All custom-domain traffic is routed by the `Host` header to the redirector; the dashboard stays on the default host
+- Each workspace owns its own custom domains (a domain belongs to exactly one workspace); all custom-domain traffic is routed by the `Host` header to that workspace's redirector while the dashboard stays on the default host
 
-### Library & workspace
-- **Tags** with 11 colours, **Folders**, **UTM Templates** — each with plan limits
-- **Workspaces** with switcher, multiple workspaces per user, create-workspace modal
-- **Members & roles** (owner / admin / member) with shareable invite links (7-day expiry, no email service needed), role changes, removal
-- **Plans**: Free / Pro / Enterprise as local usage guardrails (self-hosted edition never charges; switch in Billing)
+### Multi-workspace by user, group & domain
+- **User**: every user can own and belong to unlimited workspaces, with a workspace switcher, create-workspace modal, default workspace and per-user account settings
+- **Group**: create groups under **Account → Groups**, add existing UniGo users by email, then grant a group access to one or many workspaces with a role. Adding someone to the group grants access to every granted workspace; removing them (or revoking/deleting the group) revokes group-only access automatically, without touching direct members
+- **Domain**: each workspace connects its own custom domains and routes traffic to the owning workspace via `Host`
+- **Members & roles** (owner / admin / member) with shareable invite links (7-day expiry, no email service needed), role changes, removal, and clear group-derived badges
+- **Free edition**: no plans, pricing, billing or usage limits — the sidebar shows a simple usage overview and every workspace has all features
+
+### Library & developer tools
+- **Tags** with 11 colours, **Folders**, **UTM Templates** (unlimited)
 - **API Keys** with scopes (`links.read`, `links.write`, `domains.read`, `domains.write`, `analytics.read`), expiry and SHA-256 hashed storage
 - **Webhooks** for `link.created`, `link.updated`, `link.deleted`, `link.clicked`, `lead.created`, `sale.created` with HMAC-SHA256 signatures (`X-Unigo-Signature: sha256=…`), delivery logs and auto-disable after repeated failures
-- Account settings: profile, password change (signs out other sessions), workspaces, theme
+- Account settings: profile, password change (signs out other sessions), groups, workspaces, theme
 
 ### Conversion tracking
 - Toggle **Conversion tracking** per link to append the click ID
@@ -128,7 +144,7 @@ docker run -d --name valkey -p 6379:6379 valkey/valkey:8-alpine
 UNIGO_VALKEY_URL=valkey://127.0.0.1:6379 cargo run --release
 ```
 
-`UNIGO_VALKEY_URL` is also accepted as `VALKEY_URL`/`REDIS_URL`-style schemas: `valkey://`, `valkeys://`, `redis://`, `rediss://`. If Valkey is unreachable, UniGo logs a warning and falls back to in-process equivalents automatically (and reconnects in the background).
+The variable `UNIGO_VALKEY_URL` (or `VALKEY_URL`) accepts the `valkey://`, `valkeys://`, `redis://` and `rediss://` URL schemes. If Valkey is unreachable, UniGo logs a warning and falls back to in-process equivalents automatically (and reconnects in the background).
 
 ### Docker Compose (recommended: app + Valkey)
 
@@ -138,6 +154,21 @@ docker compose up -d --build
 ```
 
 Everything runs with Compose: `unigo` (the app, serving `:3000`) and `valkey` on the private Compose network. SQLite lives in the `unigo-data` volume (owned by the non-root `unigo` user) and Valkey persistence in `valkey-data`. Both services have health checks and `restart: unless-stopped`. To run without Valkey, remove the `UNIGO_VALKEY_URL` and `valkey` service from the compose file. Useful commands: `docker compose ps`, `docker compose logs -f unigo`, `docker compose pull && docker compose up -d`, `docker compose down` (add `-v` to wipe data).
+
+### Production deployment (Docker & Dokploy)
+
+- **Docker (production)**: `docker-compose.prod.yml` runs the published `ghcr.io/channchetra/unigo:latest` (or `UNIGO_IMAGE`) with a read-only root filesystem, non-root user, dropped capabilities, log rotation, health checks and a private memory-capped Valkey:
+
+  ```bash
+  cp .env.example .env    # set UNIGO_DEFAULT_DOMAIN, UNIGO_BASE_URL, UNIGO_APP_SECRET
+  docker compose -f docker-compose.prod.yml pull
+  docker compose -f docker-compose.prod.yml up -d
+  ```
+
+- **Dokploy**: `deploy/dokploy/` contains a ready Compose stack, `template.toml` (auto-generated domain + `UNIGO_APP_SECRET`), catalog metadata and a logo. See [deploy/dokploy/README.md](deploy/dokploy/README.md) or the full [production guide](docs/deployment.md#3-dokploy-deployment).
+- **CI/CD**: `.github/workflows/ci.yml` runs unit tests and the Docker Compose E2E suite; `.github/workflows/docker-publish.yml` builds multi-arch (`linux/amd64`, `linux/arm64`) images to GHCR on pushes to `main` and `v*.*.*` tags.
+
+Full production instructions — reverse proxy/TLS (Caddy & Nginx), backups, upgrades, hardening checklist and troubleshooting — are in [docs/deployment.md](docs/deployment.md).
 
 ### Single binary
 
@@ -157,7 +188,6 @@ Everything runs with Compose: `unigo` (the app, serving `:3000`) and `valkey` on
 | `UNIGO_VALKEY_URL` | unset | Valkey/Redis URL; enables caching, rate-limit sharing, click queue & dedup |
 | `UNIGO_APP_SECRET` | generated & stored in DB | Secret for signing cookies/identity hashes |
 | `UNIGO_GEOIP_DB` | unset | Optional MaxMind GeoLite2/GeoIP2 `.mmdb` City database |
-| `UNIGO_DEFAULT_PLAN` | `pro` | Plan for new workspaces (`free`, `pro`, `enterprise`) |
 | `UNIGO_AUTO_VERIFY_DOMAINS` | `0` | Skip DNS TXT verification for added domains |
 | `UNIGO_DISABLE_SIGNUPS` | `0` | Close public registration: hides sign-up UI/links, blocks `POST /register`; existing users can still log in and accept invites |
 | `UNIGO_CLICK_DEDUP_SECS` | `0` | Unique-click window in seconds (0 = count every click) |
@@ -239,7 +269,6 @@ src/
   geo.rs           IP extraction, UA parsing (woothee + overrides), bot detection, GeoIP
   util.rs          IDs, hashing, URL/key validation, date/number formatting
   templates.rs     MiniJinja environment, filters, embedded static assets
-  plans.rs         Plan definitions & local limits
   countries.rs     ISO-3166 alpha-2 → name table
   services/
     click.rs       Click events, Valkey queue flusher, conversion recording
@@ -257,17 +286,21 @@ src/
     domains.rs     Domains CRUD & verification
     taxonomy.rs    Tags, folders, UTM templates
     members.rs     Members & invite links
-    settings.rs    Workspace settings, billing/plans, tokens, webhooks
+    groups.rs      User groups, workspace group grants & access reconciliation
+    settings.rs    Workspace settings, API keys, webhooks
     account.rs     Account profile & password
     workspaces.rs  Workspace creation & switcher modal
     api.rs         REST API v1, QR, metatags, conversion tracking endpoints
 templates/         MiniJinja templates (layouts, pages, modals, partials, icons)
 static/            CSS design system, app.js, htmx.min.js, embedded fonts, favicon
+deploy/dokploy/    Dokploy template (compose, template.toml, metadata, logo)
+docs/              Deployment, configuration and workspace/group/domain guides
 ```
 
 ### Request lifecycle highlights
 
-- **Custom-domain middleware** checks `Host` against the `domains` table before routing; custom-domain requests go straight to the redirector, dashboard requests continue to the Axum router.
+- **Custom-domain middleware** checks `Host` against the `domains` table before routing; custom-domain requests go straight to the redirector for the owning workspace, dashboard requests continue to the Axum router.
+- **Workspace membership** is resolved through `workspace_members` (direct memberships and memberships granted through a user group keep their provenance in `via_group_id`). Group changes are reconciled in a single SQLite transaction so adding/removing group members grants or revokes workspace access across every workspace the group is granted, while direct roles stay untouched.
 - **Redirector** (`web/redirect.rs`) is a single unified handler: cache lookup → expiry/limit checks → password gate → bot/proxy handling → optional dedup → atomic click consume → target selection (iOS/Android/geo) → UTM & query merge → click event enqueue → `302` (or cloaked iframe/proxy page).
 - **Click pipeline**: Valkey `RPUSH unigo:clicks` on redirect; a background task `LPOP`s batches of 500 every 600ms and inserts them into `clicks` in one SQLite transaction. Without Valkey, events are inserted directly.
 - **Cache**: links are cached as JSON under `unigo:link:{domain}:{key}` and invalidated on create/update/delete. Workspace rate limits use `rl:*` keys; dedup uses `unigo:dedup:*`.
@@ -275,7 +308,7 @@ static/            CSS design system, app.js, htmx.min.js, embedded fonts, favic
 ### What was learned from Dub & Cut
 
 From **Dub** (design & platform scope):
-- Theme tokens (`themes.css`: bg/border/content scales, light & dark), Inter + Satoshi typography, two-column sidebar shell (icon rail + rounded panel), link cards with favicons, tags and click sparklines, large link-builder modal with preview/QR column, analytics cards with coloured bar lists and chart-first layout, `noindex` defaults, click ID attribution, query param passthrough, `unigo-no-track`, bot proxy pages, UTM builder, API keys + webhooks, conversion tracking, plan/usage pages, workspace/member model.
+- Theme tokens (bg/border/content scales, light & dark), Inter + Satoshi typography, two-column sidebar shell (icon rail + rounded panel), link cards with favicons, tags and click sparklines, large link-builder modal with preview/QR column, analytics cards with coloured bar lists and chart-first layout, `noindex` defaults, click ID attribution, query param passthrough, `unigo-no-track`, bot proxy pages, UTM builder, API keys + webhooks, conversion tracking, workspace/member model and a workspace usage card (UniGo drops Dub's paid plans — everything is free).
 
 From **Cut** (redirector discipline):
 - Minimal dependency-minded self-hosting, password-gated links with per-IP/link layered fixed-window rate limits (same tier shape: minute/hour/day), expiry + exact click caps, owner-friendly admin patterns, clean status pages for expired/limited/missing links, honest not-found pages.
@@ -301,7 +334,7 @@ With the Docker Compose stack running:
 node tests/e2e.mjs
 ```
 
-The suite has 78 checks covering registration/login/sessions, API keys & scopes, REST CRUD, redirector behaviour (UTM/query merging, attribution, no-track, bots, geo/device targeting, cloaking, OG proxy), password/expiry/click-limit controls, Valkey click pipeline, analytics/events/conversions, QR codes, metadata fetching, custom domains via Host routing, tags/folders/UTM templates, builder form flows, CSV import/export, plan limits, members/invites/roles, workspaces, signed webhooks (a local receiver verifies HMAC signatures), account settings, password change and logout. It uses unique suffixes so it can run against a populated instance. The webhook receiver defaults to `host.docker.internal` for containers (override with `WEBHOOK_HOST`).
+The suite has 85 checks covering registration/login/sessions, API keys & scopes, REST CRUD, redirector behaviour (UTM/query merging, attribution, no-track, bots, geo/device targeting, cloaking, OG proxy), password/expiry/click-limit controls, Valkey click pipeline, analytics/events/conversions, QR codes, metadata fetching, custom domains via Host routing, tags/folders/UTM templates, builder form flows, CSV import/export, the free edition (no pricing/billing routes, no tag limits), members/invites/roles, **groups & multi-workspace access** (granting one group to multiple workspaces, automatic grant/revoke reconciliation, direct-role preservation and group deletion), workspaces, signed webhooks (a local receiver verifies HMAC signatures), account settings, password change and logout. It uses unique suffixes so it can run against a populated instance. The webhook receiver defaults to `host.docker.internal` and `127.0.0.1`; on Linux hosts where containers reach the host through the Docker bridge set `WEBHOOK_BIND=0.0.0.0` (the CI workflow does this).
 
 Requirements: Rust 1.85+ (edition 2024; built with 1.99). No Node.js toolchain is required.
 
@@ -326,6 +359,8 @@ UNIGO_DATA_DIR=./data ./target/release/unigo reset-password ada@example.com "a-n
 - Passwords: Argon2id (user & link passwords), never stored in plaintext.
 - Sessions: 32-byte random tokens, only SHA-256 hashes stored in SQLite; `HttpOnly`, `SameSite=Lax`, `Secure` when HTTPS is detected.
 - CSRF: state-changing dashboard/API-token forms rely on `SameSite=Lax` cookies; the JSON API uses bearer tokens.
+- Workspace isolation: every workspace-scoped handler checks membership (`require_ws`) and manager/owner permissions; group grants are validated so managers can only grant groups they own, only owners can grant admin roles, and only the workspace owner or the group owner can revoke a grant.
+- Deployment hardening: the production Compose stack runs the app read-only as uid `10001` with all capabilities dropped, `no-new-privileges`, health checks, log rotation and Valkey kept off the host network.
 - Rate limits: login (10/min, 30/hour, 120/day per IP), registration (5/min, 20/hour, 60/day), link unlock (10/min, 30/hour, 100/day per IP+link), invites (20/min, 100/hour) — enforced with Valkey counters (shared across instances) or in-process fallback.
 - API keys & webhook secrets: keys stored hashed; webhooks signed with HMAC-SHA256.
 - Click limits are enforced with a single conditional `UPDATE`, so concurrent requests cannot exceed the cap.

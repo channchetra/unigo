@@ -1,0 +1,90 @@
+# UniGo — production Docker Compose (app + Valkey)
+#
+# Usage:
+#   cp .env.example .env        # then edit the values below
+#   docker compose -f docker-compose.prod.yml pull
+#   docker compose -f docker-compose.prod.yml up -d
+#
+# Prefer building from source instead of pulling the published image:
+#   UNIGO_IMAGE=unigo:prod docker build -t unigo:prod .
+#   UNIGO_IMAGE=unigo:prod docker compose -f docker-compose.prod.yml up -d
+#
+# The app listens on ${UNIGO_BIND_IP:-0.0.0.0}:${PORT:-3000}. Put a TLS-terminating
+# reverse proxy (Caddy, Nginx, Traefik, Dokploy) in front of it in production,
+# or set UNIGO_BIND_IP=127.0.0.1 when the proxy runs on the same host.
+
+name: unigo
+
+services:
+  unigo:
+    image: ${UNIGO_IMAGE:-ghcr.io/channchetra/unigo:latest}
+    restart: unless-stopped
+    init: true
+    depends_on:
+      valkey:
+        condition: service_healthy
+    ports:
+      - "${UNIGO_BIND_IP:-0.0.0.0}:${PORT:-3000}:3000"
+    environment:
+      UNIGO_DATA_DIR: /data
+      UNIGO_DEFAULT_DOMAIN: ${UNIGO_DEFAULT_DOMAIN:-localhost:3000}
+      UNIGO_BASE_URL: ${UNIGO_BASE_URL:-}
+      UNIGO_APP_SECRET: ${UNIGO_APP_SECRET:-}
+      UNIGO_VALKEY_URL: valkey://valkey:6379
+      UNIGO_GEOIP_DB: ${UNIGO_GEOIP_DB:-}
+      UNIGO_AUTO_VERIFY_DOMAINS: ${UNIGO_AUTO_VERIFY_DOMAINS:-0}
+      UNIGO_DISABLE_SIGNUPS: ${UNIGO_DISABLE_SIGNUPS:-0}
+      UNIGO_CLICK_DEDUP_SECS: ${UNIGO_CLICK_DEDUP_SECS:-0}
+      UNIGO_LINK_CACHE_SECS: ${UNIGO_LINK_CACHE_SECS:-300}
+      RUST_LOG: ${RUST_LOG:-unigo=info}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - unigo-data:/data
+    # The container filesystem is read-only; only /data (SQLite) and /tmp are writable.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    # Durable append-only log; cap memory while keeping clicks queued (noeviction).
+    command: ["valkey-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - valkey-data:/data
+    # Never published on the host: reachable only on the private Compose network.
+    expose:
+      - "6379"
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  unigo-data:
+  valkey-data:

@@ -1,12 +1,10 @@
-//! Workspace settings: general, plan/usage, API keys and webhooks.
+//! Workspace settings: general, API keys and webhooks.
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
 use serde_json::json;
 
-use crate::db::workspace_usage;
 use crate::models::{Token, Webhook, WebhookDelivery};
-use crate::plans::{plan_limits, PLANS};
 use crate::services::webhooks::{is_valid_trigger, webhook_from_row, WEBHOOK_TRIGGERS};
 use crate::util::*;
 
@@ -28,7 +26,6 @@ pub async fn general_page(
         "app_url": app_url(&state, &headers),
         "kv": state.kv.status(),
         "member_since": cx.ws.created_at,
-        "plan_name": crate::plans::plan_name(&cx.ws.plan),
     });
     render_app(&state, &headers, &cx, "workspaceSettings", "General", "settings/general.html", extra)
 }
@@ -96,7 +93,6 @@ pub async fn general_update(
             "app_url": app_url(&state, &headers),
             "kv": state.kv.status(),
             "member_since": cx.ws.created_at,
-            "plan_name": crate::plans::plan_name(&cx.ws.plan),
             "errors": errors,
             "form_name": name,
             "form_slug": new_slug_raw,
@@ -168,70 +164,6 @@ pub async fn workspace_delete(
         Ok(redirect_response(&dest, Some(("success", "Workspace deleted.")), Some(&headers)))
     }
 }
-
-// ───────────────────────────── billing / plan ─────────────────────────────
-
-pub async fn billing_page(
-    State(state): State<SharedState>,
-    headers: HeaderMap,
-    Path(slug): Path<String>,
-) -> AppResult<Response> {
-    let cx = require_ws(&state, &headers, &slug, &format!("/{slug}/settings/billing"))?;
-    let usage = workspace_usage(&state.db, &cx.ws.id);
-    let limits = plan_limits(&cx.ws.plan);
-    let pct = |used: i64, limit: i64| -> i64 {
-        if limit <= 0 { 100 } else { ((used * 100) / limit).clamp(0, 100) }
-    };
-    let usage_pcts = json!({
-        "links": pct(usage.links, limits.links),
-        "domains": pct(usage.domains, limits.domains),
-        "tags": pct(usage.tags, limits.tags),
-        "folders": pct(usage.folders, limits.folders),
-        "utm_templates": pct(usage.utm_templates, limits.utm_templates),
-        "members": pct(usage.members, limits.members),
-    });
-    let extra = json!({
-        "active_nav": "settings_billing",
-        "usage": usage,
-        "limits": limits,
-        "usage_pcts": usage_pcts,
-        "plans": PLANS,
-        "current_plan": cx.ws.plan,
-        "is_owner": cx.role.is_owner(),
-        "kv": state.kv.status(),
-    });
-    render_app(&state, &headers, &cx, "workspaceSettings", "Billing", "settings/billing.html", extra)
-}
-
-pub async fn billing_change_plan(
-    State(state): State<SharedState>,
-    headers: HeaderMap,
-    Path(slug): Path<String>,
-    form: FormData,
-) -> AppResult<Response> {
-    let cx = require_ws(&state, &headers, &slug, &format!("/{slug}/settings/billing"))?;
-    require_owner(&cx)?;
-    let plan = form.str("plan");
-    if !PLANS.iter().any(|p| p.id == plan) {
-        return Err(AppError::bad_request("Unknown plan."));
-    }
-    state.db.with(|c| {
-        c.execute(
-            "UPDATE workspaces SET plan = ?1, updated_at = ?2 WHERE id = ?3",
-            rusqlite::params![plan, now_ms(), cx.ws.id],
-        )
-    })?;
-    let msg = format!(
-        "Workspace plan changed to {}. Self-hosted UniGo never charges you — plans only set local usage limits.",
-        crate::plans::plan_name(&plan)
-    );
-    if headers.contains_key("hx-request") {
-        Ok(hx_refresh(&headers, "success", &msg))
-    } else {
-        Ok(redirect_response(&format!("/{slug}/settings/billing"), Some(("success", &msg)), Some(&headers)))
-    }
-}
-
 // ───────────────────────────── API keys ─────────────────────────────
 
 pub const ALL_SCOPES: &[(&str, &str)] = &[

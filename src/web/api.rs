@@ -9,7 +9,6 @@ use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 
 use crate::models::{Domain, Link, Workspace};
-use crate::plans::plan_limits;
 use crate::services::click::{record_conversion, ConversionInput};
 use crate::services::qr::{render_png, render_svg};
 use crate::util::*;
@@ -75,7 +74,7 @@ fn authenticate(state: &SharedState, headers: &HeaderMap) -> Result<ApiAuth, Res
         .with(|c| {
             c.query_row(
                 "SELECT t.id AS token_id, t.scopes AS token_scopes, t.expires_at AS token_expires_at,
-                        w.id, w.name, w.slug, w.logo_url, w.plan, w.primary_domain, w.created_at, w.updated_at
+                        w.id, w.name, w.slug, w.logo_url, w.primary_domain, w.created_at, w.updated_at
                  FROM tokens t JOIN workspaces w ON w.id = t.workspace_id
                  WHERE t.hashed_key = ?1",
                 [&hash],
@@ -88,7 +87,6 @@ fn authenticate(state: &SharedState, headers: &HeaderMap) -> Result<ApiAuth, Res
                         name: r.get("name")?,
                         slug: r.get("slug")?,
                         logo_url: r.get("logo_url")?,
-                        plan: r.get("plan")?,
                         primary_domain: r.get("primary_domain")?,
                         created_at: r.get("created_at")?,
                         updated_at: r.get("updated_at")?,
@@ -655,15 +653,6 @@ pub async fn v1_create_domain(
         Ok(d) => d,
         Err(e) => return api_error(StatusCode::UNPROCESSABLE_ENTITY, "unprocessable_entity", &e, None),
     };
-    let limits = plan_limits(&auth.workspace.plan);
-    if workspace_domains_full(&state, &auth.workspace.id).len() as i64 >= limits.domains {
-        return api_error(
-            StatusCode::FORBIDDEN,
-            "plan_limit_reached",
-            &format!("This workspace has reached its plan's custom domain limit ({}).", limits.domains),
-            None,
-        );
-    }
     let taken: bool = state
         .db
         .with(|c| {

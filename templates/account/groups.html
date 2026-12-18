@@ -1,0 +1,94 @@
+{% extends "layout/app.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}Groups · UniGo{% endblock %}
+{% block topbar_left %}<span class="topbar-title">Groups</span>{% endblock %}
+{% block topbar_actions %}
+<button type="button" class="btn btn-primary btn-sm" hx-get="/account/groups/new" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("plus") }} New group</button>
+{% endblock %}
+{% block content %}
+<div class="page-head" style="margin-top:2px">
+  <div>
+    <h1>Groups</h1>
+    <p class="sub">Organise teammates into groups, then grant a whole group access to one or more workspaces with a single role.</p>
+  </div>
+</div>
+
+<div class="form-info" style="margin-bottom:16px">
+  {{ icons.icon("info") }}
+  <span>When you grant a group access to a workspace, every current member joins that workspace with the group's role. Adding someone to the group later gives them access to every workspace the group can access; removing them — or deleting the group — revokes access that came only from a group. Direct members and workspace owners are never affected.</span>
+</div>
+
+{% if groups|length == 0 %}
+<div class="empty-state">
+  <span class="empty-icon">{{ icons.icon("users") }}</span>
+  <h3>No groups yet</h3>
+  <p>Create a group for a team, department or client, add existing UniGo users by email, then grant it access from any workspace's Members settings.</p>
+  <button type="button" class="btn btn-primary" hx-get="/account/groups/new" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("plus") }} Create group</button>
+</div>
+{% else %}
+<div class="settings-layout">
+  {% for g in groups %}
+  <div class="settings-card" style="padding:0;overflow:visible">
+    <div class="card-header" style="padding:16px 20px">
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="avatar g{{ loop.index0 % 6 + 1 }}">{{ g.name|initials }}</span>
+        <div class="min-w-0">
+          <div class="card-title">{{ g.name }}</div>
+          <div class="card-sub">{{ g.description if g.description else "No description" }} · {{ g.member_count }} {{ g.member_count|plural("member") }} · {{ g.workspace_count }} {{ g.workspace_count|plural("workspace") }}</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-1">
+        <button type="button" class="btn btn-ghost btn-icon btn-sm" hx-get="/account/groups/edit?id={{ g.id }}" hx-target="#modal-root" hx-swap="innerHTML" aria-label="Edit {{ g.name }}" title="Edit group">{{ icons.icon("pencil") }}</button>
+        <button type="button" class="btn btn-danger-ghost btn-icon btn-sm" hx-post="/account/groups/{{ g.id }}/delete" hx-swap="none" hx-confirm="Delete the group &quot;{{ g.name }}&quot;? Access granted only through this group will be revoked. Workspaces and links are not deleted." aria-label="Delete {{ g.name }}" title="Delete group">{{ icons.icon("trash") }}</button>
+      </div>
+    </div>
+    <div class="settings-card" style="border:none;border-radius:0;padding:16px 20px 18px">
+      <div class="section-label" style="margin-top:0"><span>Members</span><span>{{ g.member_count }}</span></div>
+      {% if g.member_count == 0 %}
+      <p class="text-sm text-subtle" style="margin-bottom:10px">No members yet. Add existing UniGo users below.</p>
+      {% else %}
+      <div class="members-list" style="border:1px solid var(--border-subtle);border-radius:10px;overflow:hidden;margin-bottom:12px">
+        {% for m in g.members %}
+        <div class="member-row" style="padding:10px 12px">
+          <div class="member-info">
+            {% if m.avatar_url %}
+            <span class="avatar sm"><img src="{{ m.avatar_url }}" alt="" onerror="this.parentElement.textContent='{{ m.name|initials }}'"></span>
+            {% else %}
+            <span class="avatar sm g{{ loop.index0 % 6 + 1 }}">{{ m.name|initials }}</span>
+            {% endif %}
+            <div class="min-w-0">
+              <div class="member-name">{{ m.name }} {% if m.user_id == user.id %}<span class="text-xs text-subtle" style="font-weight:400">(you)</span>{% endif %}</div>
+              <div class="member-email">{{ m.email }}</div>
+            </div>
+          </div>
+          <button type="button" class="btn btn-danger-ghost btn-sm" hx-post="/account/groups/{{ g.id }}/members/{{ m.user_id }}/remove" hx-swap="none" hx-confirm="Remove {{ m.name }} from {{ g.name }}? Workspace access granted only through this group will be revoked.">{{ icons.icon("x") }} Remove</button>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <form hx-post="/account/groups/{{ g.id }}/members" hx-swap="none" method="post" action="/account/groups/{{ g.id }}/members" class="flex gap-2 flex-wrap" style="align-items:center">
+        <input class="input" type="email" name="email" placeholder="teammate@company.com" aria-label="Email of an existing UniGo user" required style="flex:1;min-width:220px">
+        <button type="submit" class="btn btn-secondary btn-sm">{{ icons.icon("plus") }} Add member</button>
+      </form>
+      <p class="hint" style="margin-top:8px">The person needs a UniGo account already — invite them to a workspace first if they don't have one.</p>
+
+      <div class="divider"></div>
+      <div class="section-label" style="margin-top:0"><span>Workspace access</span><span>{{ g.workspace_count }} granted</span></div>
+      {% if g.workspace_count == 0 %}
+      <p class="text-sm text-subtle">This group isn't granted access to any workspace yet. Open a workspace → <a class="link" href="/{{ workspaces[0].slug if workspaces|length > 0 else '' }}/settings/members">Settings → Members</a> to grant it.</p>
+      {% else %}
+      <div class="flex flex-wrap gap-2">
+        {% for w in g.workspaces %}
+        <a class="btn btn-secondary btn-sm" href="/{{ w.slug }}/settings/members">
+          {{ icons.icon("layers") }} {{ w.name }}
+          <span class="badge badge-gray" style="margin-left:2px">{{ w.role }}</span>
+        </a>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

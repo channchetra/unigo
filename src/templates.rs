@@ -58,7 +58,6 @@ pub fn build_env() -> Environment<'static> {
             .replace('&', "\\u0026");
         Value::from_safe_string(safe)
     });
-    env.add_filter("planname", |id: &str| crate::plans::plan_name(id).to_string());
     env.add_filter("plural", |n: i64, word: &str| {
         if n == 1 {
             word.to_string()

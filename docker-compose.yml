@@ -14,13 +14,15 @@ services:
       UNIGO_BASE_URL: ${UNIGO_BASE_URL:-}
       UNIGO_APP_SECRET: ${UNIGO_APP_SECRET:-}
       UNIGO_VALKEY_URL: valkey://valkey:6379
-      UNIGO_DEFAULT_PLAN: ${UNIGO_DEFAULT_PLAN:-pro}
       UNIGO_AUTO_VERIFY_DOMAINS: ${UNIGO_AUTO_VERIFY_DOMAINS:-0}
       UNIGO_DISABLE_SIGNUPS: ${UNIGO_DISABLE_SIGNUPS:-0}
       UNIGO_CLICK_DEDUP_SECS: ${UNIGO_CLICK_DEDUP_SECS:-0}
       RUST_LOG: ${RUST_LOG:-unigo=info}
     volumes:
       - unigo-data:/data
+    # Lets the container reach the host (used by tests/webhook receivers on Linux too).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       valkey:
         condition: service_healthy

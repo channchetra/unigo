@@ -1,0 +1,30 @@
+{% import "_icons.html" as icons %}
+<div class="modal-backdrop">
+  <div class="modal modal-sm" role="dialog" aria-modal="true" aria-label="{{ 'Edit group' if is_edit else 'Create group' }}">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">{{ icons.icon("users") }} {% if is_edit %}Edit group{% else %}Create a group{% endif %}</div>
+        <div class="modal-sub">Groups let you grant workspace access to several teammates at once.</div>
+      </div>
+      <button type="button" class="btn btn-ghost btn-icon btn-sm" data-modal-close aria-label="Close">{{ icons.icon("x") }}</button>
+    </div>
+    <form hx-post="{% if is_edit %}/account/groups/{{ values.id }}{% else %}/account/groups{% endif %}" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]" method="post" action="{% if is_edit %}/account/groups/{{ values.id }}{% else %}/account/groups{% endif %}">
+      <div class="modal-body">
+        {% if error %}<div class="form-error mb-4">{{ icons.icon("alert") }} <span>{{ error }}</span></div>{% endif %}
+        <div class="field">
+          <label class="label" for="group-name">Group name</label>
+          <input class="input" id="group-name" name="name" value="{{ values.name }}" placeholder="e.g. Growth team, Contractors, Agency clients" maxlength="60" required autofocus>
+        </div>
+        <div class="field">
+          <label class="label" for="group-desc">Description <span class="optional">· optional</span></label>
+          <input class="input" id="group-desc" name="description" value="{{ values.description }}" placeholder="Who belongs in this group?" maxlength="200">
+          <p class="hint">Only you (the group owner) can manage its members and delete it.</p>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-modal-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">{{ icons.icon("save") }} {{ 'Save changes' if is_edit else 'Create group' }}</button>
+      </div>
+    </form>
+  </div>
+</div>

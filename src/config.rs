@@ -15,8 +15,6 @@ pub struct Config {
     pub app_secret: Option<String>,
     /// Optional path to a MaxMind GeoLite2/GeoIP2 City .mmdb database.
     pub geoip_db: Option<PathBuf>,
-    /// Plan assigned to newly created workspaces.
-    pub default_plan: String,
     /// Skip DNS verification for custom domains (useful for local / private setups).
     pub auto_verify_domains: bool,
     /// Public base URL override (e.g. https://app.example.com). Derived from request if unset.
@@ -25,7 +23,7 @@ pub struct Config {
     pub click_dedup_secs: i64,
     /// Link cache TTL in seconds.
     pub link_cache_secs: u64,
-    /// Optional plan/licensing override.
+    /// Close public registration (existing users & invites still work).
     pub disable_signups: bool,
 }
 
@@ -63,10 +61,6 @@ impl Config {
             .ok()
             .filter(|s| !s.trim().is_empty())
             .map(PathBuf::from);
-        let default_plan = env::var("UNIGO_DEFAULT_PLAN")
-            .ok()
-            .filter(|p| matches!(p.as_str(), "free" | "pro" | "enterprise"))
-            .unwrap_or_else(|| "pro".into());
         let auto_verify_domains = env_bool("UNIGO_AUTO_VERIFY_DOMAINS", false);
         let disable_signups = env_bool("UNIGO_DISABLE_SIGNUPS", false);
         let base_url = env::var("UNIGO_BASE_URL")
@@ -76,7 +70,7 @@ impl Config {
         let click_dedup_secs = env::var("UNIGO_CLICK_DEDUP_SECS")
             .ok()
             .and_then(|v| v.parse().ok())
-            .unwrap_or(3600);
+            .unwrap_or(0);
         let link_cache_secs = env::var("UNIGO_LINK_CACHE_SECS")
             .ok()
             .and_then(|v| v.parse().ok())
@@ -89,7 +83,6 @@ impl Config {
             valkey_url,
             app_secret,
             geoip_db,
-            default_plan,
             auto_verify_domains,
             base_url,
             click_dedup_secs,

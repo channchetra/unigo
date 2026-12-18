@@ -6,10 +6,10 @@ use rusqlite::OptionalExtension;
 use serde_json::json;
 
 use crate::models::{Invite, Member, Role};
-use crate::plans::plan_limits;
 use crate::util::*;
 
 use super::common::*;
+use super::groups::{available_groups_for_workspace, workspace_group_grants};
 use super::SharedState;
 
 pub fn workspace_members(state: &SharedState, ws_id: &str) -> Vec<Member> {
@@ -17,8 +17,9 @@ pub fn workspace_members(state: &SharedState, ws_id: &str) -> Vec<Member> {
         .db
         .with(|c| {
             let mut stmt = c.prepare(
-                "SELECT u.id AS user_id, u.name, u.email, u.avatar_url, m.role, m.created_at
+                "SELECT u.id AS user_id, u.name, u.email, u.avatar_url, m.role, m.created_at, g.name AS via_group
                  FROM workspace_members m JOIN users u ON u.id = m.user_id
+                 LEFT JOIN user_groups g ON g.id = m.via_group_id
                  WHERE m.workspace_id = ?1 ORDER BY m.created_at ASC",
             )?;
             let rows = stmt.query_map([ws_id], |r| {
@@ -29,6 +30,7 @@ pub fn workspace_members(state: &SharedState, ws_id: &str) -> Vec<Member> {
                     avatar_url: r.get("avatar_url")?,
                     role: crate::models::parse_role(&r.get::<_, String>("role")?),
                     created_at: r.get("created_at")?,
+                    via_group: r.get("via_group")?,
                 })
             })?;
             rows.collect()
@@ -71,11 +73,17 @@ pub async fn members_page(
     let cx = require_ws(&state, &headers, &slug, &format!("/{slug}/settings/members"))?;
     let members = workspace_members(&state, &cx.ws.id);
     let invites = workspace_invites(&state, &cx.ws.id);
-    let limit = plan_limits(&cx.ws.plan).members;
+    let groups = workspace_group_grants(&state, &cx.ws.id, &cx.user.id);
+    let available_groups = if cx.role.can_manage() {
+        available_groups_for_workspace(&state, &cx.ws.id, &cx.user.id)
+    } else {
+        Vec::new()
+    };
     let extra = json!({
         "members": members,
         "invites": invites,
-        "member_limit": limit,
+        "groups": groups,
+        "available_groups": available_groups,
         "is_manager": cx.role.can_manage(),
         "is_owner": cx.role.is_owner(),
         "active_nav": "settings_members",
@@ -158,29 +166,38 @@ pub async fn member_role(
         "member" => Role::Member,
         _ => return Ok(respond(&headers, &slug, "error", "Invalid role.")),
     };
-    let current: Option<String> = state
+    let current: Option<(String, Option<String>)> = state
         .db
         .with(|c| {
             c.query_row(
-                "SELECT role FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2",
+                "SELECT role, via_group_id FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2",
                 rusqlite::params![cx.ws.id, user_id],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()
         })
         .ok()
         .flatten();
-    match current.as_deref() {
+    match current {
         None => Ok(respond(&headers, &slug, "error", "That member isn't part of this workspace.")),
-        Some("owner") => Ok(respond(&headers, &slug, "error", "The workspace owner's role can't be changed.")),
-        Some(_) => {
+        Some((r, _)) if r == "owner" => {
+            Ok(respond(&headers, &slug, "error", "The workspace owner's role can't be changed."))
+        }
+        Some((_, via_group)) => {
+            // Setting a role manually makes the member a direct member so later
+            // group reconciliation doesn't overwrite or revoke the explicit choice.
             state.db.with(|c| {
                 c.execute(
-                    "UPDATE workspace_members SET role = ?1 WHERE workspace_id = ?2 AND user_id = ?3",
+                    "UPDATE workspace_members SET role = ?1, via_group_id = NULL WHERE workspace_id = ?2 AND user_id = ?3",
                     rusqlite::params![role.as_str(), cx.ws.id, user_id],
                 )
             })?;
-            Ok(respond(&headers, &slug, "success", "Member role updated."))
+            let msg = if via_group.is_some() {
+                "Member role updated. They're now a direct workspace member."
+            } else {
+                "Member role updated."
+            };
+            Ok(respond(&headers, &slug, "success", msg))
         }
     }
 }
@@ -192,23 +209,35 @@ pub async fn member_remove(
 ) -> AppResult<Response> {
     let cx = require_ws(&state, &headers, &slug, &format!("/{slug}/settings/members"))?;
     require_manager(&cx)?;
-    let current: Option<String> = state
+    let current: Option<(String, Option<String>)> = state
         .db
         .with(|c| {
             c.query_row(
-                "SELECT role FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2",
+                "SELECT m.role, g.name FROM workspace_members m
+                 LEFT JOIN user_groups g ON g.id = m.via_group_id
+                 WHERE m.workspace_id = ?1 AND m.user_id = ?2",
                 rusqlite::params![cx.ws.id, user_id],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()
         })
         .ok()
         .flatten();
-    let Some(current_role) = current else {
+    let Some((current_role, via_group)) = current else {
         return Ok(respond(&headers, &slug, "error", "That member isn't part of this workspace."));
     };
     if current_role == "owner" {
         return Ok(respond(&headers, &slug, "error", "The workspace owner can't be removed."));
+    }
+    if let Some(group_name) = via_group {
+        return Ok(respond(
+            &headers,
+            &slug,
+            "error",
+            &format!(
+                "This member's access comes from the group “{group_name}”. Remove them from the group or revoke the group's access instead."
+            ),
+        ));
     }
     if !cx.role.is_owner() && current_role != "member" {
         return Ok(respond(&headers, &slug, "error", "Only the owner can remove admins."));

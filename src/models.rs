@@ -31,7 +31,6 @@ pub struct Workspace {
     pub name: String,
     pub slug: String,
     pub logo_url: Option<String>,
-    pub plan: String,
     pub primary_domain: String,
     pub created_at: i64,
     pub updated_at: i64,
@@ -44,7 +43,6 @@ impl Workspace {
             name: row.get("name")?,
             slug: row.get("slug")?,
             logo_url: row.get("logo_url")?,
-            plan: row.get("plan")?,
             primary_domain: row.get("primary_domain")?,
             created_at: row.get("created_at")?,
             updated_at: row.get("updated_at")?,
@@ -91,7 +89,6 @@ pub struct WorkspaceSummary {
     pub name: String,
     pub slug: String,
     pub logo_url: Option<String>,
-    pub plan: String,
     pub role: Role,
 }
 
@@ -451,6 +448,51 @@ pub struct Member {
     pub avatar_url: Option<String>,
     pub role: Role,
     pub created_at: i64,
+    /// Name of the group this membership is granted through, if any.
+    pub via_group: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GroupMember {
+    pub user_id: String,
+    pub name: String,
+    pub email: String,
+    pub avatar_url: Option<String>,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GroupWorkspace {
+    pub workspace_id: String,
+    pub name: String,
+    pub slug: String,
+    pub role: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UserGroup {
+    pub id: String,
+    pub owner_user_id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub member_count: i64,
+    pub workspace_count: i64,
+    pub members: Vec<GroupMember>,
+    pub workspaces: Vec<GroupWorkspace>,
+}
+
+/// A group granted access to a workspace (for the Members page).
+#[derive(Debug, Clone, Serialize)]
+pub struct WorkspaceGroupGrant {
+    pub group_id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub role: String,
+    pub member_count: i64,
+    pub owner_name: String,
+    pub owned_by_me: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -5,7 +5,6 @@ mod db;
 mod geo;
 mod kv;
 mod models;
-mod plans;
 mod ratelimit;
 mod services;
 mod templates;

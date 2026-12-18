@@ -5,7 +5,6 @@ use axum::response::Response;
 use serde_json::json;
 
 use crate::models::{Folder, Tag, UtmTemplate};
-use crate::plans::plan_limits;
 use crate::util::*;
 
 use super::common::*;
@@ -91,10 +90,6 @@ pub async fn tag_create(
         return fail("Tag names can't contain commas.");
     }
     let existing = workspace_tags(&state.db, &cx.ws.id);
-    let limits = plan_limits(&cx.ws.plan);
-    if existing.len() as i64 >= limits.tags {
-        return fail(&format!("You've reached your plan's tag limit ({}).", limits.tags));
-    }
     if existing.iter().any(|t| t.name.eq_ignore_ascii_case(&name)) {
         return fail("A tag with that name already exists.");
     }
@@ -238,10 +233,6 @@ pub async fn folder_create(
         }
     }
     let folders = workspace_folders(&state.db, &cx.ws.id);
-    let limits = plan_limits(&cx.ws.plan);
-    if folders.len() as i64 >= limits.folders {
-        return fail(&format!("You've reached your plan's folder limit ({}).", limits.folders));
-    }
     if folders.iter().any(|f| f.name.eq_ignore_ascii_case(&name)) {
         return fail("A folder with that name already exists.");
     }
@@ -414,10 +405,6 @@ pub async fn utm_create(
         return fail(&e, &values);
     }
     let existing = workspace_utm_templates(&state.db, &cx.ws.id);
-    let limits = plan_limits(&cx.ws.plan);
-    if existing.len() as i64 >= limits.utm_templates {
-        return fail(&format!("You've reached your plan's UTM template limit ({}).", limits.utm_templates), &values);
-    }
     if existing.iter().any(|t| t.name.eq_ignore_ascii_case(&name)) {
         return fail("A template with that name already exists.", &values);
     }

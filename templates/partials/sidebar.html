@@ -23,7 +23,7 @@
             <span class="grow min-w-0">
               <span class="truncate" style="display:block">{{ w.name }}</span>
             </span>
-            {% if w.id == ws.id %}<span class="badge badge-gray">{{ w.plan|planname }}</span>{% endif %}
+            {% if w.id == ws.id %}<span class="badge badge-gray">{{ w.role }}</span>{% endif %}
           </a>
           {% endfor %}
           <div class="menu-sep"></div>
@@ -80,9 +80,8 @@
         <div class="nav-group">
           <div class="nav-group-label">Workspace</div>
           <a class="nav-item {% if active_nav == 'settings_general' %}active{% endif %}" href="/{{ ws.slug }}/settings">{{ icons.icon("gear") }} General</a>
-          <a class="nav-item {% if active_nav == 'settings_billing' %}active{% endif %}" href="/{{ ws.slug }}/settings/billing">{{ icons.icon("receipt") }} Billing</a>
           <a class="nav-item {% if active_nav == 'settings_domains' %}active{% endif %}" href="/{{ ws.slug }}/domains">{{ icons.icon("globe") }} Domains</a>
-          <a class="nav-item {% if active_nav == 'settings_members' %}active{% endif %}" href="/{{ ws.slug }}/settings/members">{{ icons.icon("users") }} Members</a>
+          <a class="nav-item {% if active_nav == 'settings_members' %}active{% endif %}" href="/{{ ws.slug }}/settings/members">{{ icons.icon("users") }} Members &amp; groups</a>
         </div>
         <div class="nav-group">
           <div class="nav-group-label">Developer</div>
@@ -97,6 +96,7 @@
         <div class="nav-group">
           <div class="nav-group-label">Account</div>
           <a class="nav-item {% if active_nav == 'account_general' %}active{% endif %}" href="/account/settings">{{ icons.icon("gear") }} General</a>
+          <a class="nav-item {% if active_nav == 'account_groups' %}active{% endif %}" href="/account/groups">{{ icons.icon("users") }} Groups</a>
         </div>
         <div class="nav-group">
           <div class="nav-group-label">Workspaces</div>
@@ -133,12 +133,16 @@
     <div class="panel-bottom">
       <div class="usage-card">
         <div class="usage-top">
-          <span class="usage-plan"><span class="dot"></span>{{ plan_def.name }} plan</span>
-          <span class="usage-nums">{{ usage.links|num }} / {{ limits.links|num }} links</span>
+          <span class="usage-plan"><span class="dot"></span>Free · All features</span>
+          <span class="usage-nums">{{ usage.links|num }} {{ usage.links|plural("link") }}</span>
         </div>
-        <div class="progress"><div class="progress-bar {% if links_pct > 90 %}over{% elif links_pct > 75 %}warn{% endif %}" style="width: {{ links_pct }}%"></div></div>
-        <a class="usage-link" href="/{{ ws.slug }}/settings/billing">
-          <span>Manage plan &amp; usage</span>
+        <div class="usage-mini">
+          <span>{{ icons.icon("globe") }} {{ usage.domains|num }} {{ usage.domains|plural("domain") }}</span>
+          <span>{{ icons.icon("users") }} {{ usage.members|num }} {{ usage.members|plural("member") }}</span>
+          <span>{{ icons.icon("chart") }} {{ usage.clicks|num }} {{ usage.clicks|plural("click") }}</span>
+        </div>
+        <a class="usage-link" href="/{{ ws.slug }}/settings">
+          <span>Workspace settings</span>
           {{ icons.icon("arrow-up-right") }}
         </a>
       </div>

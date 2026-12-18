@@ -4,3 +4,7 @@ data
 .git
 *.db
 *.log
+docs
+deploy
+tests
+.github

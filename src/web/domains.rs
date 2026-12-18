@@ -5,7 +5,6 @@ use axum::response::Response;
 use serde_json::json;
 
 use crate::models::Domain;
-use crate::plans::plan_limits;
 use crate::services::dns::{verify_domain_txt, VerifyOutcome};
 use crate::util::*;
 
@@ -120,14 +119,6 @@ pub async fn domain_create(
         || domain_name == host_without_port(&state.config.default_domain)
     {
         return fail("That's already the default domain.");
-    }
-    let existing_count = workspace_domains_full(&state, &cx.ws.id).len() as i64;
-    let limits = plan_limits(&cx.ws.plan);
-    if existing_count >= limits.domains {
-        return fail(&format!(
-            "You've reached your plan's custom domain limit ({}). Change plans in Billing to add more.",
-            limits.domains
-        ));
     }
     let taken: bool = state
         .db

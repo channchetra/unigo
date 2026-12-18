@@ -8,6 +8,9 @@
  * Optional env:
  *   WEBHOOK_HOST   Host name the UniGo server/container uses to reach this
  *                  script's local webhook receiver (default: host.docker.internal).
+ *   WEBHOOK_BIND   Interface the webhook receiver listens on (default: 127.0.0.1;
+ *                  set to 0.0.0.0 on Linux hosts where containers reach the host
+ *                  through the Docker bridge gateway).
  *   E2E_SUFFIX     Override the unique run suffix (default: base36 timestamp).
  *
  * The suite creates its own workspace/user with a unique suffix so it can run
@@ -21,6 +24,7 @@ import process from "node:process";
 const BASE = (process.env.BASE_URL || "http://localhost:3000").replace(/\/$/, "");
 const S = (process.env.E2E_SUFFIX || Date.now().toString(36)).toLowerCase();
 const WEBHOOK_HOST = process.env.WEBHOOK_HOST || "host.docker.internal";
+const WEBHOOK_BIND = process.env.WEBHOOK_BIND || "127.0.0.1";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let passed = 0;
@@ -175,7 +179,7 @@ const hookServer = http.createServer((req, res) => {
     res.end('{"ok":true}');
   });
 });
-await new Promise((r) => hookServer.listen(0, "127.0.0.1", r));
+await new Promise((r) => hookServer.listen(0, WEBHOOK_BIND, r));
 const hookPort = hookServer.address().port;
 
 function validSignature(secret, body, header) {
@@ -1094,29 +1098,44 @@ await test("archive & restore link toggles list membership", async () => {
   eq(restore.status, 200);
 });
 
-// ───────────────────────────── 11. Plans & limits ─────────────────────────────
+// ───────────────────────────── 11. Free edition ─────────────────────────────
 
-section("11. Plans & usage limits");
+section("11. Free edition — every feature unlocked");
 
-await test("switching to Free plan enforces tag limit (5)", async () => {
-  const switchFree = await ada.post(`/${ws}/settings/billing/plan`, { form: { plan: "free" }, headers: HX });
-  eq(switchFree.status, 200);
-  const billing = await text(await ada.get(`/${ws}/settings/billing`));
-  includes(billing, "Switch to Pro");
-  // Current tags: e2e-tag, api-tag, formtag-<suffix>, import, team => 5 already at limit
-  const fail = await ada.post(`/${ws}/tags`, { form: { name: `over-limit-${suffix}`, color: "blue" }, headers: HX });
-  eq(fail.status, 200);
-  includes(await text(fail), "tag limit (5)");
+await test("landing page presents the free edition with no pricing or plans", async () => {
+  const res = await anon.get("/");
+  eq(res.status, 200);
+  const html = await text(res);
+  includes(html, "Every feature. No pricing. No lock-in.");
+  includes(html, 'id="free"');
+  includes(html, "Multi-workspace by user, group &amp; domain");
+  notIncludes(html, "pricing-grid");
+  notIncludes(html, "price-card");
+  notIncludes(html, "per month");
+  notIncludes(html, "/settings/billing");
 });
 
-await test("switching back to Pro restores creation", async () => {
-  const switchPro = await ada.post(`/${ws}/settings/billing/plan`, { form: { plan: "pro" }, headers: HX });
-  eq(switchPro.status, 200);
-  const billing = await text(await ada.get(`/${ws}/settings/billing`));
-  includes(billing, "Switch to Free");
-  const ok = await ada.post(`/${ws}/tags`, { form: { name: `pro-tag-${suffix}`, color: "teal" }, headers: HX });
-  eq(ok.status, 200);
-  eq(ok.headers.get("hx-refresh"), "true");
+await test("billing routes no longer exist", async () => {
+  const page = await ada.get(`/${ws}/settings/billing`);
+  eq(page.status, 404);
+  const post = await ada.post(`/${ws}/settings/billing/plan`, { form: { plan: "free" }, headers: HX });
+  assert(post.status === 404 || post.status === 405, `unexpected status ${post.status}`);
+  const settings = await text(await ada.get(`/${ws}/settings`));
+  includes(settings, "Free");
+  includes(settings, "all features included");
+  notIncludes(settings, "Billing");
+});
+
+await test("no plan limits: more than five tags can be created", async () => {
+  for (let i = 0; i < 6; i++) {
+    const res = await ada.post(`/${ws}/tags`, { form: { name: `free-tag-${i}-${suffix}`, color: "teal" }, headers: HX });
+    eq(res.status, 200, `tag ${i}`);
+    eq(res.headers.get("hx-refresh"), "true", `tag ${i} created without a plan limit`);
+  }
+  const page = await text(await ada.get(`/${ws}/tags`));
+  includes(page, `free-tag-5-${suffix}`);
+  includes(page, "Free · All features");
+  notIncludes(page, "/settings/billing");
 });
 
 // ───────────────────────────── 12. Members, invites & permissions ─────────────────────────────
@@ -1161,16 +1180,20 @@ await test("members cannot access admin-only endpoints (403)", async () => {
   includes(await text(res), "admin or owner");
 });
 
-await test("promote Bob to admin; admins still can't change plan (owner-only)", async () => {
+await test("promote Bob to admin; admins manage settings but only owners can delete the workspace", async () => {
   const promote = await ada.post(`/${ws}/settings/members/${bobId}/role`, { form: { role: "admin" }, headers: HX });
   eq(promote.status, 200);
+  eq(promote.headers.get("hx-refresh"), "true");
   const members = await text(await ada.get(`/${ws}/settings/members`));
   includes(members, 'value="admin" selected');
   const tokens = await bob.get(`/${ws}/settings/tokens`);
   eq(tokens.status, 200, "admin can view API keys");
-  const plan = await bob.post(`/${ws}/settings/billing/plan`, { form: { plan: "free" } });
-  eq(plan.status, 403);
-  includes(await text(plan), "Only the workspace owner");
+  const domains = await bob.get(`/${ws}/domains/new`);
+  eq(domains.status, 200, "admin can open domain creation");
+  const del = await bob.post(`/${ws}/settings/delete`, { form: { confirm_slug: ws } });
+  eq(del.status, 403);
+  includes(await text(del), "Only the workspace owner");
+  eq((await ada.get(`/${ws}/links`)).status, 200, "workspace still exists");
 });
 
 await test("remove member revokes access; owner cannot be removed", async () => {
@@ -1198,9 +1221,109 @@ await test("revoking an invite invalidates the invite link", async () => {
   includes(await text(res), "invalid or has been revoked");
 });
 
-// ───────────────────────────── 13. Workspaces & settings ─────────────────────────────
+// ───────────────────────────── 13. Groups & multi-workspace access ─────────────────────────────
 
-section("13. Workspaces & workspace settings");
+section("13. Groups & multi-workspace access");
+
+let groupId = "";
+let groupWs2 = "";
+
+await test("create a group from Account → Groups", async () => {
+  const res = await ada.post("/account/groups", { form: { name: `E2E Group ${suffix}`, description: "Shared access team" }, headers: HX });
+  eq(res.status, 200);
+  eq(res.headers.get("hx-refresh"), "true");
+  const page = await text(await ada.get("/account/groups"));
+  includes(page, `E2E Group ${suffix}`);
+  includes(page, "Shared access team");
+  groupId = match(page, /account\/groups\/(grp_[A-Za-z0-9]+)\/delete/).at(1);
+  const dup = await ada.post("/account/groups", { form: { name: `E2E Group ${suffix}` }, headers: HX });
+  eq(dup.status, 200);
+  includes(await text(dup), "already have a group with that name");
+  const bad = await ada.post("/account/groups", { form: { name: " " }, headers: HX });
+  eq(bad.status, 200);
+  includes(await text(bad), "Group name must be 1-60 characters");
+});
+
+await test("grant one group access to two workspaces", async () => {
+  const create = await ada.post("/workspaces", { form: { name: `Group Target ${suffix}` } });
+  eq(create.status, 303);
+  groupWs2 = loc(create).replace(/^\//, "").replace(/\/links$/, "");
+  assert(groupWs2.startsWith("group-target-"), groupWs2);
+  for (const slug of [ws, groupWs2]) {
+    const grant = await ada.post(`/${slug}/settings/groups`, { form: { group_id: groupId, role: "member" }, headers: HX });
+    eq(grant.status, 200, `grant on ${slug}`);
+    eq(grant.headers.get("hx-refresh"), "true", `grant refreshed on ${slug}`);
+  }
+  const page = decodeHtml(await text(await ada.get("/account/groups")));
+  includes(page, "2 granted");
+  assert(page.includes(`/${ws}/settings/members`) && page.includes(`/${groupWs2}/settings/members`), "both workspace links shown on the group page");
+});
+
+await test("adding a user to the group grants access to every granted workspace", async () => {
+  const add = await ada.post(`/account/groups/${groupId}/members`, { form: { email: `bob+${suffix}@example.com` }, headers: HX });
+  eq(add.status, 200);
+  eq(add.headers.get("hx-refresh"), "true");
+  eq((await bob.get(`/${ws}/links`)).status, 200, "Bob can open the first workspace through the group");
+  eq((await bob.get(`/${groupWs2}/links`)).status, 200, "Bob can open the second workspace through the group");
+  const membersPage = decodeHtml(await text(await ada.get(`/${ws}/settings/members`)));
+  includes(membersPage, `via group E2E Group ${suffix}`);
+  includes(membersPage, "2 members");
+  const groupsPage = await text(await ada.get("/account/groups"));
+  includes(groupsPage, "2 workspaces");
+  // Group ownership isolation: another user cannot manage someone else's group.
+  const hijack = await bob.post(`/account/groups/${groupId}/members`, { form: { email: `bob+${suffix}@example.com` }, headers: HX });
+  eq(hijack.status, 404);
+});
+
+await test("group-derived access cannot be removed directly", async () => {
+  const rm = await ada.post(`/${ws}/settings/members/${bobId}/remove`, { headers: HX });
+  eq(rm.status, 200);
+  eq((await bob.get(`/${ws}/links`)).status, 200, "group-derived access survives direct removal");
+  includes(await text(await ada.get(`/${ws}/settings/members`)), "Bob Builder");
+});
+
+await test("changing a group member's role converts them to a direct member", async () => {
+  const role = await ada.post(`/${ws}/settings/members/${bobId}/role`, { form: { role: "admin" }, headers: HX });
+  eq(role.status, 200);
+  eq(role.headers.get("hx-refresh"), "true");
+  const remove = await ada.post(`/account/groups/${groupId}/members/${bobId}/remove`, { headers: HX });
+  eq(remove.status, 200);
+  eq(remove.headers.get("hx-refresh"), "true");
+  eq((await bob.get(`/${ws}/links`)).status, 200, "direct membership remains after leaving the group");
+  eq((await bob.get(`/${groupWs2}/links`)).status, 404, "group-only workspace access was revoked");
+  eq((await bob.get(`/${ws}/settings/tokens`)).status, 200, "Bob is still an admin of the first workspace");
+});
+
+await test("re-adding to the group restores group access; deleting the group revokes it", async () => {
+  const readd = await ada.post(`/account/groups/${groupId}/members`, { form: { email: `bob+${suffix}@example.com` }, headers: HX });
+  eq(readd.status, 200);
+  eq((await bob.get(`/${groupWs2}/links`)).status, 200, "group access restored on the second workspace");
+  // Revoking the grant removes group-only access while leaving direct membership intact.
+  const revoke = await ada.post(`/${groupWs2}/settings/groups/${groupId}/revoke`, { headers: HX });
+  eq(revoke.status, 200);
+  eq(revoke.headers.get("hx-refresh"), "true");
+  eq((await bob.get(`/${groupWs2}/links`)).status, 404, "grant revoke removes group-only access");
+  eq((await bob.get(`/${ws}/links`)).status, 200, "direct access survives a group grant revoke");
+  const regrant = await ada.post(`/${groupWs2}/settings/groups`, { form: { group_id: groupId, role: "member" }, headers: HX });
+  eq(regrant.status, 200, "re-grant on second workspace");
+  eq((await bob.get(`/${groupWs2}/links`)).status, 200, "re-granted group access restored");
+  const del = await ada.post(`/account/groups/${groupId}/delete`, { headers: HX });
+  eq(del.status, 200);
+  eq(del.headers.get("hx-refresh"), "true");
+  eq((await bob.get(`/${groupWs2}/links`)).status, 404, "group-only access revoked when the group is deleted");
+  eq((await bob.get(`/${ws}/links`)).status, 200, "direct access is untouched by group deletion");
+  notIncludes(await text(await ada.get("/account/groups")), `E2E Group ${suffix}`);
+  // Clean up: remove Bob's direct admin access and delete the helper workspace.
+  await ada.post(`/${ws}/settings/members/${bobId}/remove`, { headers: HX });
+  eq((await bob.get(`/${ws}/links`)).status, 404);
+  const delWs = await ada.post(`/${groupWs2}/settings/delete`, { form: { confirm_slug: groupWs2 } });
+  eq(delWs.status, 303);
+  eq((await ada.get(`/${groupWs2}/settings`)).status, 404);
+});
+
+// ───────────────────────────── 14. Workspaces & settings ─────────────────────────────
+
+section("14. Workspaces & workspace settings");
 
 await test("create a second workspace and update its name & slug", async () => {
   const newName = `E2E Second ${suffix}`;
@@ -1257,9 +1380,9 @@ await test("workspace switcher modal & create-workspace modal render", async () 
   includes(await text(res), "Create a workspace");
 });
 
-// ───────────────────────────── 14. Webhooks ─────────────────────────────
+// ───────────────────────────── 15. Webhooks ─────────────────────────────
 
-section("14. Webhooks — delivery, signatures & logs");
+section("15. Webhooks — delivery, signatures & logs");
 
 const hookUrl = `http://${WEBHOOK_HOST}:${hookPort}/hook`;
 
@@ -1360,9 +1483,9 @@ await test("webhook logs show deliveries, link.updated/deleted fire and delete s
   eq(hookEvents.length, before, "deleted webhook no longer receives events");
 });
 
-// ───────────────────────────── 15. Account, password & logout ─────────────────────────────
+// ───────────────────────────── 16. Account, password & logout ─────────────────────────────
 
-section("15. Account settings, password change & logout");
+section("16. Account settings, password change & logout");
 
 await test("profile update persists", async () => {
   const res = await ada.post("/account/settings", { form: { name: "Ada E2E", email, avatar_url: "" } });

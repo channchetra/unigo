@@ -4,6 +4,7 @@ pub mod analytics;
 pub mod api;
 pub mod common;
 pub mod domains;
+pub mod groups;
 pub mod links;
 pub mod members;
 pub mod public;
@@ -53,6 +54,13 @@ pub fn router(state: SharedState) -> Router {
         .route("/workspaces", post(workspaces::create))
         .route("/account/settings", get(account::account_page).post(account::account_update))
         .route("/account/settings/password", post(account::password_update))
+        .route("/account/groups", get(groups::account_groups_page).post(groups::group_create))
+        .route("/account/groups/new", get(groups::group_modal))
+        .route("/account/groups/edit", get(groups::group_modal))
+        .route("/account/groups/{id}", post(groups::group_update))
+        .route("/account/groups/{id}/delete", post(groups::group_delete))
+        .route("/account/groups/{id}/members", post(groups::group_add_member))
+        .route("/account/groups/{id}/members/{user_id}/remove", post(groups::group_remove_member))
         // ── links ──
         .route("/{ws}/links", get(links::index).post(links::create))
         .route("/{ws}/links/new", get(links::new_modal))
@@ -100,13 +108,13 @@ pub fn router(state: SharedState) -> Router {
         // ── workspace settings ──
         .route("/{ws}/settings", get(settings::general_page).post(settings::general_update))
         .route("/{ws}/settings/delete", post(settings::workspace_delete))
-        .route("/{ws}/settings/billing", get(settings::billing_page))
-        .route("/{ws}/settings/billing/plan", post(settings::billing_change_plan))
         .route("/{ws}/settings/members", get(members::members_page))
         .route("/{ws}/settings/members/invite", post(members::invite_create))
         .route("/{ws}/settings/members/{user_id}/role", post(members::member_role))
         .route("/{ws}/settings/members/{user_id}/remove", post(members::member_remove))
         .route("/{ws}/settings/invites/{id}/revoke", post(members::invite_revoke))
+        .route("/{ws}/settings/groups", post(groups::workspace_group_grant))
+        .route("/{ws}/settings/groups/{group_id}/revoke", post(groups::workspace_group_revoke))
         .route("/{ws}/settings/tokens", get(settings::tokens_page).post(settings::token_create))
         .route("/{ws}/settings/tokens/new", get(settings::token_new_modal))
         .route("/{ws}/settings/tokens/{id}/delete", post(settings::token_delete))

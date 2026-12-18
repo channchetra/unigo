@@ -268,7 +268,7 @@ pub fn current_user(state: &AppState, headers: &HeaderMap) -> Option<User> {
 pub fn user_workspaces(db: &Db, user_id: &str) -> Vec<WorkspaceSummary> {
     db.with(|c| {
         let mut stmt = c.prepare(
-            "SELECT w.id, w.name, w.slug, w.logo_url, w.plan, m.role
+            "SELECT w.id, w.name, w.slug, w.logo_url, m.role
              FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
              WHERE m.user_id = ?1 ORDER BY m.created_at ASC",
         )?;
@@ -278,7 +278,6 @@ pub fn user_workspaces(db: &Db, user_id: &str) -> Vec<WorkspaceSummary> {
                 name: row.get("name")?,
                 slug: row.get("slug")?,
                 logo_url: row.get("logo_url")?,
-                plan: row.get("plan")?,
                 role: crate::models::parse_role(&row.get::<_, String>("role")?),
             })
         })?;
@@ -319,7 +318,7 @@ pub fn find_workspace_for_user(
     use rusqlite::OptionalExtension;
     db.with(|c| {
         c.query_row(
-            "SELECT w.id, w.name, w.slug, w.logo_url, w.plan, w.primary_domain, w.created_at, w.updated_at, m.role
+            "SELECT w.id, w.name, w.slug, w.logo_url, w.primary_domain, w.created_at, w.updated_at, m.role
              FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id
              WHERE w.slug = ?1 COLLATE NOCASE AND m.user_id = ?2",
             rusqlite::params![slug, user_id],
@@ -379,7 +378,6 @@ fn base_map(state: &AppState, headers: &HeaderMap) -> Map<String, Value> {
     m.insert("app_version".into(), json!(env!("CARGO_PKG_VERSION")));
     m.insert("scheme".into(), json!(scheme(headers)));
     m.insert("year".into(), json!(crate::util::dt_utc(now_ms()).format("%Y").to_string()));
-    m.insert("default_plan_name".into(), json!(crate::plans::plan_name(&state.config.default_plan)));
     m
 }
 
@@ -443,12 +441,6 @@ pub fn render_partial(state: &AppState, template: &str, ctx: Value) -> AppResult
 pub fn app_chrome(state: &AppState, cx: &WsCtx, area: &str, page_title: &str) -> Value {
     let workspaces = user_workspaces(&state.db, &cx.user.id);
     let usage: Usage = workspace_usage(&state.db, &cx.ws.id);
-    let limits = crate::plans::plan_limits(&cx.ws.plan);
-    let links_pct = if limits.links > 0 {
-        ((usage.links * 100) / limits.links).clamp(0, 100)
-    } else {
-        100
-    };
     json!({
         "user": cx.user,
         "ws": cx.ws,
@@ -456,9 +448,6 @@ pub fn app_chrome(state: &AppState, cx: &WsCtx, area: &str, page_title: &str) ->
         "role_name": cx.role.as_str(),
         "workspaces": workspaces,
         "usage": usage,
-        "limits": limits,
-        "links_pct": links_pct,
-        "plan_def": crate::plans::plan_def(&cx.ws.plan),
         "nav_area": area,
         "page_title": page_title,
         "kv": state.kv.status(),
