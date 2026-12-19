@@ -190,10 +190,17 @@ one placeholder and no leading literal `_`. See
 
 For each custom domain added to a workspace:
 
-1. Point the domain at UniGo: `CNAME go.example.com → links.example.com` (or an
-   `A`/`ALIAS` record for apex domains).
+1. Point the domain at UniGo/proxy using **one** routing record at the domain
+   itself (never both A/AAAA and CNAME at the same name):
+   - **Subdomain** (e.g. `go.example.com`): `CNAME go.example.com → links.example.com`
+     (the CNAME target shown by UniGo is your dashboard hostname; make sure that
+     hostname resolves to your proxy IP).
+   - **Apex/root** (e.g. `example.com`): CNAME is not allowed at the zone apex;
+     use `A`/`AAAA` to your proxy's public IP, or an `ALIAS`/`ANAME`/flattened
+     CNAME if your DNS provider supports it.
 2. Add a TXT record `_unigo.go.example.com` with the value shown in the UI
-   (`unigo-verify=<token>`).
+   (`unigo-verify=<token>`). This is a separate name, so it does not conflict
+   with the CNAME/A record on `go.example.com`.
 3. Click **Verify** in **Domains**. With `UNIGO_AUTO_VERIFY_DOMAINS=1`, newly
    added domains are active immediately.
 4. Ensure the reverse proxy / Dokploy / HA load balancer forwards

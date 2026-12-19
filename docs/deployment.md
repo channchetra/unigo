@@ -677,9 +677,12 @@ links.example.com, go.brand.example {
 }
 ```
 
-For custom domains: point DNS at the server, add/verify the domain in **Domains**
-(publish the shown TXT `_unigo.<domain>` record and CNAME), then add that
-hostname to the proxy for TLS. Firewall: allow only SSH/80/443; port 3000 stays
+For custom domains: point DNS at the server using **one** record at the domain
+itself - a CNAME to your dashboard host for subdomains, or A/AAAA/ALIAS to your
+proxy IP for apex domains (never both CNAME and A/AAAA at the same name) - then
+add/verify the domain in **Domains** (publish the shown TXT `_unigo.<domain>`
+record too; it is a separate name and does not conflict) and add that hostname to
+the proxy for TLS. Firewall: allow only SSH/80/443; port 3000 stays
 loopback-only. If a new custom domain gets a `502`, confirm it is mapped to
 `127.0.0.1:3000` at the proxy and that the certificate was issued.
 

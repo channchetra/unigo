@@ -16,7 +16,7 @@
           <input class="input mono" id="dom-slug" name="slug" value="{{ slug }}" placeholder="go.example.com" autocomplete="off" spellcheck="false" required autofocus>
           <p class="hint">Enter the hostname only — no <span class="font-mono">https://</span> and no path. Subdomains like <span class="font-mono">go.example.com</span> work best.</p>
         </div>
-        <div class="form-info">{{ icons.icon("info") }} <span>After adding the domain, create a CNAME record pointing at this server and a TXT record at <span class="font-mono">_unigo.&lt;domain&gt;</span> to verify ownership.</span></div>
+        <div class="form-info">{{ icons.icon("info") }} <span>After adding the domain, create the DNS records shown: a CNAME to your UniGo dashboard host (or an A/AAAA record to your proxy IP for apex domains) and a TXT record at <span class="font-mono">_unigo.&lt;domain&gt;</span> to verify ownership. Use either CNAME or A/AAAA at the domain itself, never both.</span></div>
       </div>
       <div class="modal-foot">
         <button type="button" class="btn btn-ghost" data-modal-close>Cancel</button>

@@ -222,8 +222,8 @@ All images are built locally and pushed from a developer machine — there is no
 ## Custom domains
 
 1. **Domains → Add domain** (or `POST /api/v1/domains`), enter e.g. `go.example.com`.
-2. Create a `CNAME` record for `go.example.com` → your UniGo host (or an `A`/`ALIAS` record for apex domains).
-3. Create a `TXT` record at `_unigo.go.example.com` with value `unigo-verify=<token>`.
+2. Create **one** routing record for the domain itself (never both A/AAAA and CNAME at the same name): a `CNAME` for `go.example.com` → your dashboard host (e.g. `links.example.com`), or an `A`/`AAAA` (or `ALIAS`/flattened CNAME) to your proxy IP for apex/root domains, where CNAME is not allowed.
+3. Create a `TXT` record at `_unigo.go.example.com` with value `unigo-verify=<token>`. This separate name does not conflict with the CNAME/A record on `go.example.com`.
 4. Click **Verify** (real DNS lookup). For local testing set `UNIGO_AUTO_VERIFY_DOMAINS=1`.
 5. Optionally set it as the workspace's primary domain and configure custom not-found/expired redirects.
 

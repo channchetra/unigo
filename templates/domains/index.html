@@ -34,7 +34,7 @@
 <div class="empty-state">
   <span class="empty-icon">{{ icons.icon("globe") }}</span>
   <h3>Bring your own domain</h3>
-  <p>Add a domain like <span class="font-mono">go.yourbrand.com</span>, point a CNAME record at your UniGo server, and every link on that domain will be resolved and tracked automatically.</p>
+  <p>Add a domain like <span class="font-mono">go.yourbrand.com</span>, point a CNAME record at your UniGo host (or an A/AAAA record at your proxy IP for apex domains), and every link on that domain will be resolved and tracked automatically.</p>
   {% if is_manager %}
   <button type="button" class="btn btn-primary" hx-get="/{{ ws.slug }}/domains/new" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("plus") }} Add domain</button>
   {% else %}
@@ -84,7 +84,7 @@
         <span class="dns-val" title="{{ d.slug }} → {{ cname_target }}">{{ d.slug }} → {{ cname_target }}</span>
         <button type="button" class="copy-btn" data-copy="{{ cname_target }}" aria-label="Copy CNAME target" title="Copy CNAME target">{{ icons.icon("copy") }}</button>
       </div>
-      <div class="text-xs text-subtle">For apex domains, point an A/ALIAS record at your server instead of a CNAME. Then verify below.</div>
+      <div class="text-xs text-subtle">Use either a CNAME (subdomains) or an A/AAAA/ALIAS record (apex/root) at the domain itself - never both. The TXT record lives at _unigo.&lt;domain&gt;. Then verify below.</div>
     </div>
     {% endif %}
 
