@@ -619,6 +619,7 @@ static/            CSS design system, app.js, htmx.min.js, fonts, favicon
 scripts/           fetch-geoip.sh, build-image.sh, publish-image.sh (local build & publish)
 deploy/
   dokploy/         Dokploy compose stack pulling the published image
+  systemd/         Systemd unit + env template for non-Docker servers
   ha/              HA reference stack (Caddy + 2× UniGo + sqld + Valkey)
 docs/              architecture, deployment, configuration, workspaces guide
 tests/e2e.mjs      Zero-dependency Node E2E suite

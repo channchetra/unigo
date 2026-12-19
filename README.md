@@ -19,7 +19,7 @@ The UX/UI is modelled on [Dub](https://github.com/dubinc/dub) (`dub.link`), whil
 | Guide | Contents |
 | --- | --- |
 | [Architecture](docs/architecture.md) | Full system design: components, libSQL storage modes, request flows, HA topology & failover, security model, performance, schema, test matrix, limits |
-| [Production deployment](docs/deployment.md) | Docker Compose production stack (published Docker Hub image), reverse proxy/TLS (Caddy, Nginx), **Dokploy**, **HA deployment**, binary + systemd, backups/restore, upgrades, troubleshooting |
+| [Production deployment](docs/deployment.md) | Docker Compose production stack (published Docker Hub image), reverse proxy/TLS (Caddy, Nginx), **Dokploy**, **HA deployment**, **non-Docker binary + systemd**, backups/restore, upgrades, troubleshooting |
 | [Configuration & operations](docs/configuration.md) | Every environment variable, libSQL modes, Valkey behaviour, GeoIP, key rules, import limits, backups, CLI, webhooks, health checks |
 | [Workspaces, groups & domains](docs/workspaces-groups-domains.md) | Multi-workspace model, roles & permission matrix, invites, user groups and access reconciliation, custom domains and Host routing |
 | [Dokploy deployment files](deploy/dokploy/README.md) | Compose stack pulling the published image, environment, domains, custom domains and troubleshooting |
@@ -176,13 +176,14 @@ Everything runs with Compose: `unigo` (the app, serving `:3000`) and `valkey` on
 
 - **Dokploy**: `deploy/dokploy/` is a Compose stack that pulls `sovichetra/unigo:latest` from Docker Hub (no server-side build or CI needed). See [deploy/dokploy/README.md](deploy/dokploy/README.md) or the [production guide](docs/deployment.md#3-dokploy-deployment).
 - **High availability**: `deploy/ha/` runs Caddy (round-robin + active health checks + retries) in front of 2 stateless UniGo instances using the published image and sharing a remote libSQL server (`sqld`, or point at Turso Cloud) and Valkey. See [deploy/ha/README.md](deploy/ha/README.md) and [docs/architecture.md § HA](docs/architecture.md#7-high-availability-ha-architecture).
+- **Without Docker (binary + systemd)**: run the single binary as a hardened systemd service (`deploy/systemd/unigo.service` + `unigo.env.example`) behind Caddy/Nginx for TLS — no Docker, Node.js or external database needed. See [docs/deployment.md § 7](docs/deployment.md#7-non-docker-deployment-binary--systemd).
 - **Local build & publish helpers**: `scripts/build-image.sh` (build `unigo:prod`), `scripts/publish-image.sh` (optional multi-arch build + push to your own registry from your machine), `scripts/fetch-geoip.sh` (compile ipverse blocks; `GEOIP_REF=<commit>` to refresh; publish with `IMAGE=sovichetra/unigo:latest scripts/publish-image.sh`).
 
 All images are built locally and pushed from a developer machine — there is no GitHub Actions workflow. Full production instructions — reverse proxy/TLS (Caddy & Nginx), backups, upgrades, hardening checklist and troubleshooting — are in [docs/deployment.md](docs/deployment.md).
 
 ### Single binary
 
-`cargo build --release` produces `target/release/unigo` with all templates, CSS, JS, fonts and icons embedded. Copy it to any Linux/macOS/Windows host with a writable data directory (and optionally a compiled `ipverse.bin` GeoIP index).
+`cargo build --release` produces `target/release/unigo` with all templates, CSS, JS, fonts and icons embedded. Copy it to any Linux/macOS/Windows host with a writable data directory (and optionally a compiled `ipverse.bin` GeoIP index). For a production Linux server without Docker, follow the step-by-step [non-Docker deployment guide](docs/deployment.md#7-non-docker-deployment-binary--systemd) and use the ready-made unit/env template in `deploy/systemd/`.
 
 ---
 
@@ -313,6 +314,7 @@ templates/         MiniJinja templates (layouts, pages, modals, partials, icons)
 static/            CSS design system, app.js, htmx.min.js, embedded fonts, favicon
 scripts/           fetch-geoip.sh, build-image.sh, publish-image.sh (local build & publish)
 deploy/dokploy/    Dokploy stack pulling the published image
+deploy/systemd/    Hardened systemd unit + env example for non-Docker servers
 deploy/ha/         HA reference stack (Caddy LB + 2× UniGo + sqld + Valkey)
 docs/              Architecture, deployment, configuration, workspace/group/domain guides
 ```

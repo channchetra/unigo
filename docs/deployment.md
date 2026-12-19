@@ -512,17 +512,109 @@ provider's restore mechanism (or import a SQL dump).
 
 ## 7. Non-Docker deployment (binary + systemd)
 
-```bash
-cargo build --release --locked
-# Optional local GeoIP index (otherwise country falls back to proxy headers):
-sh scripts/fetch-geoip.sh ./target/release/unigo /var/lib/unigo/geoip/ipverse.bin
+UniGo is a single self-contained binary (templates, CSS, JS, fonts and icons are
+embedded). A Linux server does not need Docker, Node.js, Python or a database
+server. The steps below use systemd and a local Caddy/Nginx reverse proxy, with
+the database and GeoIP index under `/var/lib/unigo`. Sample files live in
+[`deploy/systemd/`](../deploy/systemd/).
 
-sudo install -m 0755 target/release/unigo /usr/local/bin/unigo
-sudo useradd --system --home-dir /var/lib/unigo --shell /usr/sbin/nologin unigo
-sudo install -d -o unigo -g unigo /var/lib/unigo /var/lib/unigo/geoip
+### 7.1 Build or obtain the binary
+
+*Option A - build on the server* (Rust 1.85+ and a C toolchain are required):
+
+```bash
+sudo apt-get update
+sudo apt-get install -y build-essential clang cmake pkg-config curl git
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+. "$HOME/.cargo/env"
+git clone https://github.com/channchetra/unigo.git
+cd unigo
+cargo build --release --locked
+./target/release/unigo --version
 ```
 
-`/etc/systemd/system/unigo.service`:
+*Option B - build on another Linux machine or extract the binary from the
+published image* and copy it to the server. (The image binary is built on
+Debian 12 / glibc 2.36; on older distros compile from source on that distro.)
+
+```bash
+# on a machine that has Docker; the server itself does not need Docker:
+docker pull sovichetra/unigo:latest
+id=$(docker create sovichetra/unigo:latest)
+docker cp "$id:/usr/local/bin/unigo" ./unigo
+docker cp "$id:/usr/share/unigo/geoip/ipverse.bin" ./ipverse.bin
+docker rm "$id"
+scp ./unigo ./ipverse.bin user@server:/tmp/
+```
+
+### 7.2 Create user, directories and install files
+
+```bash
+# on the server (from the repo/build directory)
+sudo useradd --system --home-dir /var/lib/unigo --shell /usr/sbin/nologin unigo
+sudo install -d -o unigo -g unigo -m 0750 /var/lib/unigo /var/lib/unigo/geoip
+sudo install -d -o root -g unigo -m 0750 /etc/unigo
+sudo install -m 0755 target/release/unigo /usr/local/bin/unigo
+
+# GeoIP index (optional; without it country falls back to proxy headers):
+sh scripts/fetch-geoip.sh /usr/local/bin/unigo /tmp/ipverse.bin
+sudo install -o unigo -g unigo -m 0640 /tmp/ipverse.bin /var/lib/unigo/geoip/ipverse.bin
+```
+
+If you copied `ipverse.bin` from the Docker image (Option B), skip the
+`fetch-geoip.sh` line and install the copied file to the same path.
+
+### 7.3 Environment file
+
+From the repository checkout (or create `/etc/unigo/unigo.env` manually with
+mode `0640`, owner `root:unigo`):
+
+```bash
+sudo install -m 0640 -o root -g unigo deploy/systemd/unigo.env.example /etc/unigo/unigo.env
+sudo nano /etc/unigo/unigo.env    # set UNIGO_DEFAULT_DOMAIN, UNIGO_BASE_URL, UNIGO_APP_SECRET
+```
+
+Key values (generate the secret with `openssl rand -hex 32`):
+
+```env
+BIND_ADDR=127.0.0.1
+PORT=3000
+UNIGO_DATA_DIR=/var/lib/unigo
+UNIGO_DEFAULT_DOMAIN=links.example.com
+UNIGO_BASE_URL=https://links.example.com
+UNIGO_APP_SECRET=<openssl rand -hex 32>
+UNIGO_GEOIP_FILE=/var/lib/unigo/geoip/ipverse.bin
+UNIGO_DISABLE_SIGNUPS=0
+# Optional:
+# UNIGO_VALKEY_URL=valkey://127.0.0.1:6379
+# UNIGO_DATABASE_URL=libsql://your-db.turso.io
+# UNIGO_DATABASE_AUTH_TOKEN=
+RUST_LOG=unigo=info
+```
+
+Keep `BIND_ADDR=127.0.0.1` so only the local reverse proxy can reach UniGo.
+Valkey is optional: install Valkey/Redis locally and set `UNIGO_VALKEY_URL` for
+shared caching, rate limits, click dedup and the click queue; without it UniGo
+uses the in-process/embedded fallback. For remote libSQL/Turso set
+`UNIGO_DATABASE_URL` (and `UNIGO_DATABASE_AUTH_TOKEN`); the default is embedded
+libSQL at `/var/lib/unigo/unigo.db`. Full variable reference:
+[configuration.md](configuration.md).
+
+### 7.4 systemd service
+
+Install the sample unit [`deploy/systemd/unigo.service`](../deploy/systemd/unigo.service):
+
+```bash
+sudo install -m 0644 deploy/systemd/unigo.service /etc/systemd/system/unigo.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now unigo
+sudo systemctl status unigo --no-pager
+curl -fsS http://127.0.0.1:3000/health
+```
+
+If you did not clone the repository on the server, create
+`/etc/systemd/system/unigo.service` with this content (the same as
+`deploy/systemd/unigo.service`):
 
 ```ini
 [Unit]
@@ -531,33 +623,89 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
+Type=simple
 User=unigo
 Group=unigo
-Environment=UNIGO_DATA_DIR=/var/lib/unigo
-Environment=UNIGO_GEOIP_FILE=/var/lib/unigo/geoip/ipverse.bin
-Environment=UNIGO_DEFAULT_DOMAIN=links.example.com
-Environment=UNIGO_BASE_URL=https://links.example.com
-Environment=UNIGO_APP_SECRET=replace-with-a-long-random-secret
-Environment=UNIGO_VALKEY_URL=valkey://127.0.0.1:6379
-Environment=RUST_LOG=unigo=info
+WorkingDirectory=/var/lib/unigo
+EnvironmentFile=/etc/unigo/unigo.env
 ExecStart=/usr/local/bin/unigo
-Restart=always
+Restart=on-failure
 RestartSec=3
+TimeoutStopSec=20
+LimitNOFILE=65536
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/lib/unigo
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now unigo
+The unit runs as `unigo`, reads `/etc/unigo/unigo.env`, and keeps only
+`/var/lib/unigo` writable (`ProtectSystem=strict`, `NoNewPrivileges=true`,
+`PrivateTmp=true`). Useful commands: `journalctl -u unigo -f` for logs,
+`sudo systemctl restart unigo` after env/binary changes, and `unigo --version`.
+Expected `/health`: `status: ok`, `databaseEngine: libsql`, `databaseMode:
+local` (or `remote`), `cache.backend: memory` (or `valkey` when configured).
+
+### 7.5 Reverse proxy + TLS (including custom domains)
+
+Terminate HTTPS with Caddy, Nginx, Traefik or your platform proxy on ports
+80/443 and proxy to `127.0.0.1:3000` (full examples in section 2). Requirements:
+
+- forward `Host` unchanged (required for custom short domains);
+- send `X-Forwarded-Proto: https`;
+- overwrite `X-Forwarded-For` with the real client IP;
+- allow request bodies up to ~12 MB (`client_max_body_size 12m` in Nginx);
+- add the dashboard host **and every custom short-link host** to the proxy so it
+  gets a certificate (Caddy automatic HTTPS or wildcard DNS challenge; certbot
+  for Nginx).
+
+Minimal Caddyfile with automatic Let's Encrypt certificates:
+
+```caddyfile
+links.example.com, go.brand.example {
+  reverse_proxy 127.0.0.1:3000
+}
 ```
 
-Put Nginx/Caddy in front as shown above. Without Valkey, remove the
-`UNIGO_VALKEY_URL` line. To use a remote libSQL/Turso database instead of the
-local file, set `UNIGO_DATABASE_URL` (and `UNIGO_DATABASE_AUTH_TOKEN`); the
-process user still needs a writable data directory for temp/optional replica
-files.
+For custom domains: point DNS at the server, add/verify the domain in **Domains**
+(publish the shown TXT `_unigo.<domain>` record and CNAME), then add that
+hostname to the proxy for TLS. Firewall: allow only SSH/80/443; port 3000 stays
+loopback-only. If a new custom domain gets a `502`, confirm it is mapped to
+`127.0.0.1:3000` at the proxy and that the certificate was issued.
+
+### 7.6 First login, updates, backups and rollback
+
+- Open `https://links.example.com` and create the first administrator account.
+  To make the instance invite-only, set `UNIGO_DISABLE_SIGNUPS=1` in
+  `/etc/unigo/unigo.env` and run `sudo systemctl restart unigo`. An empty
+  database still allows creating the first admin; pending invites still work.
+- **Updates**: build/copy the new binary as `/usr/local/bin/unigo-<version>`,
+  repoint the `/usr/local/bin/unigo` symlink to it (keep the previous binary),
+  run `sudo systemctl restart unigo`, and check `/health` and `journalctl -u
+  unigo`. Schema changes are additive and applied automatically on startup.
+  **Rollback** by repointing the symlink to the previous binary and restarting.
+  Keep `UNIGO_APP_SECRET` unchanged.
+- **Backups**: embedded libSQL lives in `/var/lib/unigo/unigo.db` (see
+  [section 5](#5-backups--restore)). Online backup:
+  `sudo -u unigo sqlite3 /var/lib/unigo/unigo.db ".backup '/var/backups/unigo-$(date +%F).db'"`
+  (install `sqlite3` if needed), or stop `unigo` and copy `unigo.db`. For
+  restore: stop the service, remove `unigo.db-wal`/`unigo.db-shm`, copy the
+  backup into place with `chown unigo:unigo`, and start the service.
+- **Password reset**: stop-free CLI against the same env:
+  `sudo -u unigo sh -c 'set -a; . /etc/unigo/unigo.env; set +a; /usr/local/bin/unigo reset-password you@example.com "new-password"'`.
+- *(No systemd on your distro? Run `/usr/local/bin/unigo` under OpenRC,
+  supervisord, runit or another process supervisor with the same environment
+  file and data directory.)*
 
 ---
 
@@ -578,6 +726,9 @@ files.
       verified in **Domains**.
 - [ ] `/health` monitored externally (expect HTTP 200, `"status":"ok"`,
       `"databaseEngine":"libsql"`, expected `"databaseMode"`).
+- [ ] Non-Docker deployments: `systemctl is-active unigo` is `active`,
+      `/etc/unigo/unigo.env` is `root:unigo` mode `0640`, and `/var/lib/unigo`
+      is owned by `unigo`.
 - [ ] Valkey (and sqld, if used) are not published on public interfaces.
 - [ ] Firewall allows only 80/443 (and SSH) on the host.
 - [ ] GeoIP index is present (`ipverse GeoIP blocks` in logs); rebuild with a
@@ -591,7 +742,8 @@ files.
 | Symptom | Likely cause / fix |
 | --- | --- |
 | Container exits on start with `Read-only file system` | A bind mount/volume removed `/data` writability. Keep `unigo-data:/data` (and `/tmp` tmpfs) and ensure the volume is writable by uid `10001`. |
-| `502` from proxy | App not running or wrong port. `docker compose ps`, `docker compose logs unigo`, `curl http://127.0.0.1:3000/health`. |
+| `502` from proxy | App not running or wrong port. Docker: `docker compose ps`, `docker compose logs unigo`. systemd: `systemctl status unigo`, `journalctl -u unigo -n 100 --no-pager`. Check `curl http://127.0.0.1:3000/health`. |
+| systemd service fails to start / permission denied | Check `journalctl -u unigo -n 100 --no-pager`; confirm `/var/lib/unigo` is owned by `unigo:unigo` (`ReadWritePaths`) and `/etc/unigo/unigo.env` is readable by the service. Run the binary as `unigo` to see startup logs directly. |
 | Links are generated with `http://` or wrong host | Set `UNIGO_BASE_URL` and `UNIGO_DEFAULT_DOMAIN`; ensure the proxy sends `X-Forwarded-Proto: https` and preserves `Host`. |
 | Login succeeds but cookies are not kept | Cookie `Secure` flag requires HTTPS detection (`X-Forwarded-Proto`). |
 | Login/registration succeeds on one request then 401/404 on the next | In an HA setup with embedded replicas behind a round-robin LB → switch to remote mode (`UNIGO_DATABASE_URL` without `UNIGO_DATABASE_REPLICA_PATH`). |

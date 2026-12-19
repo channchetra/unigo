@@ -1,0 +1,32 @@
+[Unit]
+Description=UniGo link attribution platform
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=unigo
+Group=unigo
+WorkingDirectory=/var/lib/unigo
+EnvironmentFile=/etc/unigo/unigo.env
+ExecStart=/usr/local/bin/unigo
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+LimitNOFILE=65536
+UMask=0027
+
+# Hardening: only /var/lib/unigo (database, GeoIP, optional replica) is writable.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/lib/unigo
+
+[Install]
+WantedBy=multi-user.target
