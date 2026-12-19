@@ -63,7 +63,7 @@
         <div class="menu">
           {% if not d.verified %}<button type="button" class="menu-item" hx-post="/{{ ws.slug }}/domains/{{ d.id }}/verify" hx-swap="none" data-menu-close>{{ icons.icon("shield-check") }} Verify domain</button>{% endif %}
           {% if ws.primary_domain != d.slug %}<button type="button" class="menu-item" hx-post="/{{ ws.slug }}/domains/{{ d.id }}/primary" hx-swap="none" data-menu-close>{{ icons.icon("star") }} Set as primary</button>{% endif %}
-          <button type="button" class="menu-item" hx-get="/{{ ws.slug }}/domains/{{ d.id }}/edit" hx-target="#modal-root" hx-swap="innerHTML" data-menu-close>{{ icons.icon("gear") }} Error page redirects</button>
+          <button type="button" class="menu-item" hx-get="/{{ ws.slug }}/domains/{{ d.id }}/edit" hx-target="#modal-root" hx-swap="innerHTML" data-menu-close>{{ icons.icon("pencil") }} Edit domain</button>
           <div class="menu-sep"></div>
           <button type="button" class="menu-item danger" hx-post="/{{ ws.slug }}/domains/{{ d.id }}/delete" hx-swap="none" hx-confirm="Remove {{ d.slug }}? Links must be deleted or moved first." data-menu-close>{{ icons.icon("trash") }} Remove domain</button>
         </div>
@@ -94,6 +94,7 @@
       </span>
       <div class="flex items-center gap-2">
         {% if is_manager %}
+          <button type="button" class="btn btn-secondary btn-sm" hx-get="/{{ ws.slug }}/domains/{{ d.id }}/edit" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("pencil") }} Edit</button>
           {% if not d.verified %}
           <button type="button" class="btn btn-secondary btn-sm" hx-post="/{{ ws.slug }}/domains/{{ d.id }}/verify" hx-swap="none">{{ icons.icon("refresh") }} Verify</button>
           {% endif %}

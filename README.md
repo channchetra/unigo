@@ -67,7 +67,7 @@ The UX/UI is modelled on [Dub](https://github.com/dubinc/dub) (`dub.link`), whil
 
 ### Domains
 - Default domain provided by the deployment (`UNIGO_DEFAULT_DOMAIN`)
-- Add custom domains with DNS instructions (CNAME/A + TXT `_unigo.<domain>` verification via real DNS lookups with hickory-resolver)
+- Add, edit and rename custom domains (renaming moves links and requires verification again) with DNS instructions (CNAME/A + TXT `_unigo.<domain>` verification via real DNS lookups with hickory-resolver), per-domain error redirects and primary-domain selection
 - Set primary domain, configure custom 404 and expired redirect URLs, remove domains (blocked while links exist)
 - Each workspace owns its own custom domains (a domain belongs to exactly one workspace); all custom-domain traffic is routed by the `Host` header to that workspace's redirector while the dashboard stays on the default host
 
@@ -356,7 +356,7 @@ With the Docker Compose stack running:
 node tests/e2e.mjs
 ```
 
-The suite has **88 checks** covering registration/login/sessions, API keys & scopes, REST CRUD, redirector behaviour (UTM/query merging, attribution, no-track, bots, geo/device targeting, cloaking, OG proxy), password/expiry/click-limit controls, Valkey click pipeline, analytics/events/conversions, **GeoIP from ipverse blocks** (including overriding proxy country headers and fallback), QR codes, metadata fetching, custom domains via Host routing, tags/folders/UTM templates, builder form flows, **random key rules** (range/pattern across builder, random-key API, API creation and import), CSV export/import, **CSV file upload, `.xlsx` upload and Google Sheets import** (allowlist validation + mock server flow), the free edition (no pricing/billing routes, no tag limits), members/invites/roles, **groups & multi-workspace access**, workspaces, signed webhooks (HMAC), account settings, password change and logout.
+The suite has **89 checks** covering registration/login/sessions, API keys & scopes, REST CRUD, redirector behaviour (UTM/query merging, attribution, no-track, bots, geo/device targeting, cloaking, OG proxy), password/expiry/click-limit controls, Valkey click pipeline, analytics/events/conversions, **GeoIP from ipverse blocks** (including overriding proxy country headers and fallback), QR codes, metadata fetching, custom domains via Host routing, tags/folders/UTM templates, builder form flows, **random key rules** (range/pattern across builder, random-key API, API creation and import), CSV export/import, **CSV file upload, `.xlsx` upload and Google Sheets import** (allowlist validation + mock server flow), the free edition (no pricing/billing routes, no tag limits), members/invites/roles, **groups & multi-workspace access**, workspaces, signed webhooks (HMAC), account settings, password change and logout.
 
 A separate suite, `tests/signups-disabled.mjs`, verifies first-admin bootstrap (registering the first admin with `UNIGO_DISABLE_SIGNUPS=1` on an empty database), that public signup closes right after, and that pending workspace invites still allow invite-only registration. See [docs/deployment.md](docs/deployment.md#lock-down-registration-and-first-admin-bootstrap).
 

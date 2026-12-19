@@ -1077,6 +1077,43 @@ await test("domain error redirect configuration works", async () => {
   includes(await text(page), "Custom error redirects");
 });
 
+await test("edit verified/added domain settings and rename domain (links move, re-verify)", async () => {
+  const editPage = await ada.get(`/${ws}/domains/${customDomainId}/edit`);
+  eq(editPage.status, 200);
+  const modal = await text(editPage);
+  includes(modal, "Edit domain");
+  includes(modal, `value="${customDomainSlug}"`);
+  const renamedSlug = `renamed-${suffix}.test`;
+  const rename = await ada.post(`/${ws}/domains/${customDomainId}/update`, {
+    form: { slug: renamedSlug, not_found_url: "https://example.com/404", expired_url: "" },
+    headers: HX,
+  });
+  eq(rename.status, 200);
+  assert(rename.headers.get("hx-refresh") === "true", "rename refreshes page");
+  const onNew = await rawRequest({ path: `/promo-${suffix}`, host: renamedSlug, headers: { "User-Agent": UA.chrome } });
+  eq(onNew.status, 302, "renamed domain resolves its links");
+  const onOld = await rawRequest({ path: `/promo-${suffix}`, host: customDomainSlug, headers: { "User-Agent": UA.chrome } });
+  eq(onOld.status, 404, "old host stops resolving after rename");
+  const moved = await json(await anon.get(`/api/v1/links?domain=${encodeURIComponent(renamedSlug)}&perPage=100`, { headers: apiAuth(apiToken) }));
+  eq(moved.length, 1, "links moved to renamed domain");
+  const page = await text(await ada.get(`/${ws}/domains`));
+  includes(page, renamedSlug);
+  includes(page, "Pending DNS");
+  const bad = await ada.post(`/${ws}/domains/${customDomainId}/update`, {
+    form: { slug: "nodot", not_found_url: "", expired_url: "" },
+    headers: HX,
+  });
+  eq(bad.status, 200);
+  includes(await text(bad), "Enter a full domain name");
+  const back = await ada.post(`/${ws}/domains/${customDomainId}/update`, {
+    form: { slug: customDomainSlug, not_found_url: "https://example.com/404", expired_url: "" },
+    headers: HX,
+  });
+  eq(back.status, 200);
+  const restored = await rawRequest({ path: `/promo-${suffix}`, host: customDomainSlug, headers: { "User-Agent": UA.chrome } });
+  eq(restored.status, 302, "restored domain resolves its links");
+});
+
 await test("set custom domain primary, new link uses it, then restore default", async () => {
   const res = await ada.post(`/${ws}/domains/${customDomainId}/primary`, { headers: HX });
   eq(res.status, 200);
@@ -1206,6 +1243,10 @@ await test("link builder form creates link with folder, tags, geo, comments & co
   const list = await text(await ada.get(`/${ws}/links?search=${formKey}`));
   includes(list, "Form Created Link");
   includes(list, "formtag-" + suffix);
+  includes(list, "link-target-row");
+  includes(list, "form-target");
+  includes(list, "/api/qr/");
+  includes(list, "download=1");
   const r = await redirectInfo(formKey, { ua: UA.chrome, headers: { "CF-IPCountry": "US" } });
   eq(r.status, 302);
   assert(r.location.startsWith("https://example.com/us?"), "geo destination applied");

@@ -262,6 +262,7 @@ pub async fn domain_edit_modal(
     let values = json!({
         "id": domain.id,
         "slug": domain.slug,
+        "current_slug": domain.slug,
         "not_found_url": domain.not_found_url.clone().unwrap_or_default(),
         "expired_url": domain.expired_url.clone().unwrap_or_default(),
     });
@@ -283,8 +284,20 @@ pub async fn domain_update(
     let Some(domain) = find_domain(&state, &cx.ws.id, &id) else {
         return Err(AppError::not_found("That domain doesn't exist."));
     };
-    let not_found_raw = form.trimmed("not_found_url");
-    let expired_raw = form.trimmed("expired_url");
+    let slug_raw = form
+        .get("slug")
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| domain.slug.clone());
+    let not_found_raw = if form.get("not_found_url").is_some() {
+        form.trimmed("not_found_url")
+    } else {
+        domain.not_found_url.clone()
+    };
+    let expired_raw = if form.get("expired_url").is_some() {
+        form.trimmed("expired_url")
+    } else {
+        domain.expired_url.clone()
+    };
     let mut errors: Vec<String> = Vec::new();
     let mut normalize_opt = |label: &str, raw: &Option<String>| -> Option<String> {
         match raw {
@@ -300,10 +313,41 @@ pub async fn domain_update(
     };
     let not_found_url = normalize_opt("Not-found redirect URL", &not_found_raw);
     let expired_url = normalize_opt("Expired redirect URL", &expired_raw);
+    let new_slug = match valid_domain_name(&slug_raw) {
+        Ok(d) => d,
+        Err(e) => {
+            errors.push(e);
+            domain.slug.clone()
+        }
+    };
+    let slug_changed = new_slug != domain.slug;
+    if slug_changed {
+        if new_slug == state.config.default_domain
+            || new_slug == host_without_port(&state.config.default_domain)
+        {
+            errors.push("That's already the default domain. Choose a different domain name.".into());
+        } else {
+            let taken: bool = state
+                .db
+                .with(|c| {
+                    c.query_row(
+                        "SELECT COUNT(*) FROM domains WHERE slug = ?1 COLLATE NOCASE AND id != ?2",
+                        crate::dbapi::params![new_slug, domain.id],
+                        |r| r.get::<_, i64>(0),
+                    )
+                })
+                .map(|n| n > 0)
+                .unwrap_or(false);
+            if taken {
+                errors.push("That domain has already been added to a workspace.".into());
+            }
+        }
+    }
     if !errors.is_empty() {
         let values = json!({
             "id": domain.id,
-            "slug": domain.slug,
+            "slug": slug_raw,
+            "current_slug": domain.slug,
             "not_found_url": not_found_raw.unwrap_or_default(),
             "expired_url": expired_raw.unwrap_or_default(),
         });
@@ -313,16 +357,55 @@ pub async fn domain_update(
             json!({ "values": values, "error": errors.join(" "), "ws": cx.ws }),
         );
     }
-    state.db.with(|c| {
-        c.execute(
-            "UPDATE domains SET not_found_url = ?1, expired_url = ?2, updated_at = ?3 WHERE id = ?4",
-            crate::dbapi::params![not_found_url, expired_url, now_ms(), id],
-        )
-    })?;
-    if headers.contains_key("hx-request") {
-        Ok(hx_refresh(&headers, "success", "Domain settings saved."))
+    let message = if slug_changed {
+        let keep_verified = state.config.auto_verify_domains;
+        let new_token = if keep_verified {
+            domain.verification_token.clone()
+        } else {
+            random_token(12)
+        };
+        let now = now_ms();
+        state.db.tx(|tx| {
+            tx.execute(
+                "UPDATE links SET domain = ?1, updated_at = ?2 WHERE workspace_id = ?3 AND domain = ?4",
+                crate::dbapi::params![new_slug, now, cx.ws.id, domain.slug],
+            )?;
+            tx.execute(
+                "UPDATE workspaces SET primary_domain = ?1, updated_at = ?2 WHERE id = ?3 AND primary_domain = ?4",
+                crate::dbapi::params![new_slug, now, cx.ws.id, domain.slug],
+            )?;
+            tx.execute(
+                "UPDATE domains SET slug = ?1, verified = ?2, verification_token = ?3, not_found_url = ?4, expired_url = ?5, updated_at = ?6 WHERE id = ?7",
+                crate::dbapi::params![
+                    new_slug,
+                    keep_verified as i64,
+                    new_token,
+                    not_found_url,
+                    expired_url,
+                    now,
+                    domain.id
+                ],
+            )?;
+            Ok(())
+        })?;
+        if keep_verified {
+            format!("Domain renamed to {new_slug}.")
+        } else {
+            format!("Domain renamed to {new_slug}. Add the DNS records to verify it.")
+        }
     } else {
-        Ok(redirect_response(&format!("/{slug}/domains"), Some(("success", "Domain settings saved.")), Some(&headers)))
+        state.db.with(|c| {
+            c.execute(
+                "UPDATE domains SET not_found_url = ?1, expired_url = ?2, updated_at = ?3 WHERE id = ?4",
+                crate::dbapi::params![not_found_url, expired_url, now_ms(), id],
+            )
+        })?;
+        "Domain settings saved.".to_string()
+    };
+    if headers.contains_key("hx-request") {
+        Ok(hx_refresh(&headers, "success", &message))
+    } else {
+        Ok(redirect_response(&format!("/{slug}/domains"), Some(("success", &message)), Some(&headers)))
     }
 }
 

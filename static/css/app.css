@@ -626,8 +626,8 @@ ul, ol { list-style: none; }
 
 .links-list { display: flex; flex-direction: column; gap: 10px; }
 .link-card {
-  position: relative; display: flex; align-items: center; gap: 14px;
-  padding: 14px 14px 14px 16px; background: var(--bg-default);
+  position: relative; display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px 12px 16px; background: var(--bg-default);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
   transition: border-color .15s, box-shadow .15s;
 }
@@ -661,11 +661,14 @@ a.link-title:hover { text-decoration: underline; text-underline-offset: 3px; tex
 .copy-btn:hover { background: var(--hover-bg); color: var(--content-emphasis); }
 .copy-btn .icon { width: 13px; height: 13px; }
 .copy-btn.copied { color: var(--content-success); }
-.link-meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
-.link-dest { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--content-subtle); min-width: 0; max-width: 100%; }
-.link-dest .icon { width: 12px; height: 12px; color: var(--content-muted); }
+.link-target-row { display: flex; align-items: center; gap: 6px; margin-top: 2px; min-width: 0; overflow: hidden; }
+.link-dest { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--content-subtle); min-width: 0; max-width: 100%; overflow: hidden; }
+.link-dest .icon { width: 12px; height: 12px; color: var(--content-muted); flex-shrink: 0; }
 .link-dest span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.link-side { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.link-tags-inline { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; flex-shrink: 1; }
+.link-tags-inline .tag-chip { height: 20px; padding: 0 6px; font-size: 11px; flex-shrink: 0; }
+.link-tags-inline .tag-chip .icon { width: 11px; height: 11px; }
+.link-side { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .link-clicks { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 9px; border: 1px solid transparent; transition: background .15s, border-color .15s; }
 a.link-clicks:hover { background: var(--bg-muted); border-color: var(--border-subtle); }
 .spark { display: flex; align-items: flex-end; gap: 1.5px; height: 26px; width: 44px; }
@@ -1404,12 +1407,14 @@ table.table-events th, table.table-events td { padding-left: 6px; padding-right:
   .toolbar-left > .search-box { flex: 1 1 100%; max-width: none; min-width: 0; }
   .toolbar-left > select.select { flex: 1 1 calc(50% - 4px); max-width: none; min-width: 0; }
   .toolbar-right { width: 100%; justify-content: flex-start; }
-  .link-card { flex-wrap: wrap; align-items: flex-start; padding: 13px 12px; gap: 10px; }
+  .link-card { flex-wrap: wrap; align-items: flex-start; padding: 12px; gap: 10px; }
   .link-favicon { width: 34px; height: 34px; border-radius: 9px; }
   .link-main { flex: 1 1 160px; }
-  .link-side { flex: 1 1 100%; width: 100%; justify-content: space-between; padding: 8px 0 0 44px; margin-top: 2px; border-top: 1px dashed var(--border-subtle); }
-  .link-clicks { padding: 2px 6px; margin-left: -6px; gap: 10px; }
-  .spark { width: 56px; height: 24px; }
+  .link-tags-inline { display: none; }
+  .link-side { flex: 1 1 100%; width: 100%; flex-wrap: wrap; justify-content: space-between; gap: 6px 8px; padding: 8px 0 0 44px; margin-top: 2px; border-top: 1px dashed var(--border-subtle); }
+  .link-clicks { padding: 2px 6px; margin-left: -6px; gap: 8px; }
+  .spark { width: 46px; height: 24px; }
+  .link-actions { gap: 0; }
   .link-actions .btn-icon.btn-sm { width: 36px; height: 36px; }
 
   /* analytics / events */
@@ -1486,6 +1491,8 @@ table.table-events th, table.table-events td { padding-left: 6px; padding-right:
   .btn-lg { padding: 0 14px; font-size: 14px; }
 }
 @media (max-width: 380px) {
+  .link-card .spark { display: none; }
+  .link-clicks { padding: 2px 4px; margin-left: 0; }
   .landing-hide-sm { display: none !important; }
   .hero-pill { font-size: 11.5px; }
   .stat-card { padding: 12px; }

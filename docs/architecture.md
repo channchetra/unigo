@@ -633,7 +633,7 @@ tests/e2e.mjs      Zero-dependency Node E2E suite
   patterns, invalid rules), redirect URL merging, targeting, metatags, KV
   fallback and URL masking, importer CSV parsing + Google Sheets URL
   conversion/SSRF validation, GeoIP build/load/lookup + overlap handling.
-- **End-to-end suite (88 checks, `tests/e2e.mjs`)** run against four storage
+- **End-to-end suite (89 checks, `tests/e2e.mjs`)** run against four storage
   topologies:
   1. Local libSQL embedded file (default single-node stack).
   2. Remote libSQL (`sqld`) direct instance.

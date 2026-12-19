@@ -206,6 +206,10 @@ For each custom domain added to a workspace:
 4. Ensure the reverse proxy / Dokploy / HA load balancer forwards
    `go.example.com` to the UniGo service on port 3000 with TLS and the original
    `Host` header.
+5. Use **Edit** on any domain (verified or pending) to change its hostname or
+   error redirects. Renaming moves its links to the new hostname, updates the
+   workspace primary domain if needed, and requires DNS verification again.
+   Links on the old hostname stop resolving.
 
 Links are resolved by `Host` header: requests on a verified custom domain go
 straight to the redirector for the workspace that owns the domain; the dashboard

@@ -183,7 +183,13 @@ one workspace across the whole UniGo instance.
   deployments.
 - **Primary domain** — the domain pre-selected in the link builder for the
   workspace. **Default primary** resets it to `UNIGO_DEFAULT_DOMAIN`.
-- **Per-domain error handling** — configure custom *not found* and *expired*
+- **Editing & renaming** - managers can edit any custom domain (verified or
+  pending) from **Edit**: change the hostname or the custom *not found* /
+  *expired* redirect URLs. Renaming moves all links on that domain to the new
+  hostname, updates the workspace primary domain if it pointed at the old name,
+  and requires DNS verification again (unless `UNIGO_AUTO_VERIFY_DOMAINS=1`);
+  links on the old hostname stop resolving.
+- **Per-domain error handling** - configure custom *not found* and *expired*
   redirect URLs; otherwise UniGo shows its branded error pages.
 - **Deletion** — a domain with existing links cannot be deleted until those
   links are moved or deleted.
