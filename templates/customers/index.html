@@ -48,7 +48,7 @@ curl -X POST {{ app_url }}/api/track/sale \
 </div>
 {% else %}
 <div class="table-wrap">
-  <table class="table">
+  <table class="table table-customers">
     <thead>
       <tr><th>Event</th><th>Customer</th><th>Link</th><th>Location</th><th>Amount</th><th>Time (UTC)</th></tr>
     </thead>
@@ -60,7 +60,7 @@ curl -X POST {{ app_url }}/api/track/sale \
         </td>
         <td>
           <div class="font-medium" style="color:var(--content-default)">{{ c.customer_name or "Anonymous" }}</div>
-          {% if c.customer_email %}<div class="cell-sub">{{ c.customer_email }}</div>{% endif %}
+          {% if c.customer_email %}<div class="cell-sub cell-email">{{ c.customer_email }}</div>{% endif %}
         </td>
         <td>
           {% if c.link_domain and c.link_key %}

@@ -20,7 +20,7 @@
 </div>
 {% else %}
 <div class="table-wrap">
-  <table class="table">
+  <table class="table table-events">
     <thead>
       <tr>
         <th>Event</th>
@@ -47,7 +47,7 @@
           <a class="cell-link" href="/{{ ws.slug }}/links/{{ ev.domain }}/{{ ev.key }}">{{ ev.domain }}/{{ ev.key }}</a>
           {% if ev.link_title %}<div class="cell-sub" title="{{ ev.link_title }}">{{ ev.link_title }}</div>{% endif %}
         </td>
-        <td><div class="cell-sub" style="max-width:230px;font-family:var(--font-mono);font-size:11px" title="{{ ev.url }}">{{ ev.url|prettyurl }}</div></td>
+        <td><div class="cell-sub cell-url" title="{{ ev.url }}">{{ ev.url|prettyurl }}</div></td>
         <td>
           <div class="loc-cell">
             <span class="code-badge">{{ ev.country[:2]|upper if ev.country|length >= 2 else "??" }}</span>
@@ -63,12 +63,12 @@
             {{ ev.device }}
           </span>
         </td>
-        <td>
+        <td class="cell-browser">
           <div class="font-medium" style="color:var(--content-default)">{{ ev.browser }}</div>
           <div class="cell-sub">{{ ev.os }}</div>
         </td>
         <td>
-          <div class="cell-sub" style="max-width:170px" title="{{ ev.referer_url }}">{{ ev.referer }}</div>
+          <div class="cell-sub cell-ref" title="{{ ev.referer_url }}">{{ ev.referer }}</div>
         </td>
         <td class="td-nowrap" title="{{ ev.timestamp|fdatetime }}">
           <div>{{ ev.timestamp|timeago }}</div>

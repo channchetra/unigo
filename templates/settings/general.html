@@ -83,7 +83,7 @@
     <h2 style="color:var(--content-error)">Delete workspace</h2>
     <p class="desc">Permanently delete this workspace along with all of its links, analytics events, domains, tags, folders and invites. This action can't be undone.</p>
     <form class="mt-4" hx-post="/{{ ws.slug }}/settings/delete" hx-swap="none" hx-confirm="Delete the workspace {{ ws.name }} and ALL of its links and analytics? This cannot be undone." method="post" action="/{{ ws.slug }}/settings/delete">
-      <label class="label" for="confirm-slug">Type <span class="font-mono">{{ ws.slug }}</span> to confirm</label>
+      <label class="label" for="confirm-slug"><span>Type <span class="font-mono">{{ ws.slug }}</span> to confirm</span></label>
       <div class="flex gap-2 flex-wrap">
         <input class="input" id="confirm-slug" name="confirm_slug" placeholder="{{ ws.slug }}" autocomplete="off" style="max-width:260px" required>
         <button type="submit" class="btn btn-danger">{{ icons.icon("trash") }} Delete workspace</button>

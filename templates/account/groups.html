@@ -67,7 +67,7 @@
       </div>
       {% endif %}
       <form hx-post="/account/groups/{{ g.id }}/members" hx-swap="none" method="post" action="/account/groups/{{ g.id }}/members" class="flex gap-2 flex-wrap" style="align-items:center">
-        <input class="input" type="email" name="email" placeholder="teammate@company.com" aria-label="Email of an existing UniGo user" required style="flex:1;min-width:220px">
+        <input class="input" type="email" name="email" placeholder="teammate@company.com" aria-label="Email of an existing UniGo user" required style="flex:1;min-width:180px">
         <button type="submit" class="btn btn-secondary btn-sm">{{ icons.icon("plus") }} Add member</button>
       </form>
       <p class="hint" style="margin-top:8px">The person needs a UniGo account already — invite them to a workspace first if they don't have one.</p>

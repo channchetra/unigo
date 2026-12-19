@@ -4,11 +4,12 @@
 # box) after `docker login <registry>`.
 #
 # Usage:
-#   IMAGE=registry.example.com/team/unigo:0.1.0 scripts/publish-image.sh
-#   IMAGE=ghcr.io/youruser/unigo:latest PLATFORMS=linux/amd64,linux/arm64 scripts/publish-image.sh
+#   IMAGE=sovichetra/unigo:latest scripts/publish-image.sh
+#   IMAGE=sovichetra/unigo:0.1.0 scripts/publish-image.sh
+#   IMAGE=registry.example.com/team/unigo:0.1.0 PLATFORMS=linux/amd64,linux/arm64 scripts/publish-image.sh
 #
-# The Dokploy deployment can then reference that image via UNIGO_IMAGE, or you
-# can skip registries entirely and let Dokploy build from your Git repo.
+# The production Compose stacks pull sovichetra/unigo:latest by default; override
+# UNIGO_IMAGE to pin a version tag or use your own registry image.
 set -eu
 
 if [ -z "${IMAGE:-}" ]; then

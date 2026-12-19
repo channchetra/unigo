@@ -101,7 +101,7 @@
         </div>
       </div>
     </details>
-    <div class="flex items-center justify-between gap-2 mt-3 flex-wrap">
+    <div class="filter-actions">
       <div class="flex items-center gap-2 flex-wrap">
         {% if f.active_count > 0 %}
         <span class="badge badge-blue">{{ f.active_count }} filter{{ '' if f.active_count == 1 else 's' }} active</span>
@@ -109,7 +109,7 @@
         {% endif %}
         <button type="submit" class="btn btn-secondary btn-sm">{{ icons.icon("refresh") }} Apply</button>
       </div>
-      <span class="text-xs text-muted">Filters auto-apply on change · times in UTC</span>
+      <span class="filter-hint">Filters auto-apply on change · times in UTC</span>
     </div>
   </div>
   <div id="analytics-content">

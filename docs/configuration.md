@@ -35,9 +35,9 @@ The Compose files read the common variables above from `.env` plus:
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `UNIGO_IMAGE` | `unigo:prod` (prod/dokploy), `unigo:ha` (HA) | Image tag for the locally built image. To use a prebuilt local image, set this and remove/adjust the `build:` section. |
+| `UNIGO_IMAGE` | `sovichetra/unigo:latest` (prod/dokploy/ha) | Docker image pulled by the production stacks. Override to pin a version tag (e.g. `sovichetra/unigo:0.1.0`) or use your own registry image. |
 | `UNIGO_BIND_IP` | `0.0.0.0` | Host interface to publish the app port on (`docker-compose.prod.yml`). Use `127.0.0.1` when only a host-level reverse proxy should reach it. |
-| `GEOIP_REF` | pinned commit `6858afa5…` | ipverse/geo-ip-blocks commit or tag downloaded during the Docker build to compile the GeoIP index. |
+| `GEOIP_REF` | pinned commit `6858afa5…` | ipverse/geo-ip-blocks commit or tag downloaded during local image builds (`scripts/build-image.sh` / `publish-image.sh`) to compile the GeoIP index. |
 | `TZ` | `UTC` | Container timezone. Dates in the UI are rendered in UTC. |
 
 ## Storage: libSQL

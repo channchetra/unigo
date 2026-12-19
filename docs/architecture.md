@@ -616,9 +616,9 @@ src/
     api.rs         REST API v1, QR, metatags, conversion endpoints
 templates/         MiniJinja templates (server-rendered, HTMX partials)
 static/            CSS design system, app.js, htmx.min.js, fonts, favicon
-scripts/           fetch-geoip.sh, build-image.sh, publish-image.sh (local builds)
+scripts/           fetch-geoip.sh, build-image.sh, publish-image.sh (local build & publish)
 deploy/
-  dokploy/         Dokploy compose stack built from repo
+  dokploy/         Dokploy compose stack pulling the published image
   ha/              HA reference stack (Caddy + 2× UniGo + sqld + Valkey)
 docs/              architecture, deployment, configuration, workspaces guide
 tests/e2e.mjs      Zero-dependency Node E2E suite
@@ -682,6 +682,7 @@ tests/e2e.mjs      Zero-dependency Node E2E suite
 6. **Strict Google Sheets importer**: allowlisted docs.google.com path + CSV
    fetch eliminates SSRF risk while supporting the common "share a sheet"
    workflow without OAuth.
-7. **Local builds only**: images are built from the Dockerfile on the local
-   machine or the deployment server (Docker Compose / Dokploy / scripts); no
-   GitHub Actions or registry are required.
+7. **Local builds only (no CI)**: images are built locally from the Dockerfile
+   and pushed to Docker Hub (`sovichetra/unigo`, `latest` + version tags) with
+   `scripts/publish-image.sh`; production stacks (Docker Compose / Dokploy / HA)
+   pull the published image. No GitHub Actions are used.

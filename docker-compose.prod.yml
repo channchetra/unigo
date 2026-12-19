@@ -1,14 +1,17 @@
-# UniGo — production Docker Compose (app + Valkey), built locally from source.
+# UniGo - production Docker Compose (app + Valkey), pulling the published image.
 #
-# Usage (from a checkout of this repository, no CI/registry required):
+# Usage:
 #   cp .env.example .env        # set UNIGO_DEFAULT_DOMAIN, UNIGO_BASE_URL, UNIGO_APP_SECRET
-#   docker compose -f docker-compose.prod.yml up -d --build
+#   docker compose -f docker-compose.prod.yml pull
+#   docker compose -f docker-compose.prod.yml up -d
 #
-# The image is built on this machine (tagged ${UNIGO_IMAGE:-unigo:prod}); the
-# build downloads the pinned ipverse/geo-ip-blocks dataset and bakes the
-# compiled GeoIP index into the image (override GEOIP_REF to refresh it).
-# To deploy a prebuilt image instead, set UNIGO_IMAGE to your registry tag and
-# remove/ignore the build section (or run scripts/publish-image.sh locally).
+# The default image is the published Docker Hub build (sovichetra/unigo:latest).
+# Override UNIGO_IMAGE to pin a version tag (e.g. sovichetra/unigo:0.1.0) or
+# point at your own registry. Images are built and pushed from a developer
+# machine with scripts/publish-image.sh (no CI); to build from this checkout
+# instead, use scripts/build-image.sh and set UNIGO_IMAGE to the resulting tag.
+# The image bakes the pinned ipverse/geo-ip-blocks dataset (override GEOIP_REF
+# when building).
 #
 # Storage: by default SQLite-compatible libSQL runs embedded in the container
 # (`/data/unigo.db`). For HA / shared storage, set UNIGO_DATABASE_URL to a
@@ -23,12 +26,7 @@ name: unigo
 
 services:
   unigo:
-    image: ${UNIGO_IMAGE:-unigo:prod}
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        GEOIP_REF: ${GEOIP_REF:-6858afa518899d27d086aae7a8ef6f2a6de0adad}
+    image: ${UNIGO_IMAGE:-sovichetra/unigo:latest}
     restart: unless-stopped
     init: true
     depends_on:

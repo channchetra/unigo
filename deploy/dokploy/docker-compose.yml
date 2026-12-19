@@ -1,15 +1,15 @@
-# UniGo — Dokploy production stack (built from your repository, no CI needed)
+# UniGo - Dokploy production stack (pulls the published Docker Hub image)
 #
 # Deploy as a Dokploy **Compose** service with the Git provider pointing at this
 # repository and compose path `deploy/dokploy/docker-compose.yml`. Dokploy
-# clones the repository on the server and builds the image there from the
-# Dockerfile (which also downloads the pinned ipverse/geo-ip-blocks dataset and
-# bakes the GeoIP index into the image). No GitHub Actions or registry is
-# required.
+# pulls the prebuilt image `sovichetra/unigo:latest` from Docker Hub - no
+# server-side build, GitHub Actions or CI is involved. The image bakes the
+# pinned ipverse/geo-ip-blocks dataset.
 #
-# Prefer deploying a prebuilt image? Build + push it from your own machine with
-# scripts/publish-image.sh and replace the `build:` block below with your image
-# reference (or set IMAGE/UNIGO_IMAGE and remove `build:`).
+# Override UNIGO_IMAGE in Dokploy's environment panel to pin a version tag
+# (e.g. `sovichetra/unigo:0.1.0`) or use your own registry image. New images
+# are built and pushed locally from a developer machine with
+# scripts/publish-image.sh.
 #
 # SQLite-compatible libSQL runs embedded in the container (/data/unigo.db) by
 # default. For a shared HA database set UNIGO_DATABASE_URL (and optionally
@@ -17,12 +17,7 @@
 
 services:
   unigo:
-    image: ${UNIGO_IMAGE:-unigo:prod}
-    build:
-      context: ../..
-      dockerfile: Dockerfile
-      args:
-        GEOIP_REF: ${GEOIP_REF:-6858afa518899d27d086aae7a8ef6f2a6de0adad}
+    image: ${UNIGO_IMAGE:-sovichetra/unigo:latest}
     restart: unless-stopped
     init: true
     depends_on:

@@ -10,9 +10,14 @@
 # Valkey. Requests are balanced across both instances, so any single UniGo
 # instance can fail or be rolled without losing traffic or sessions.
 #
-# Usage (local build from this repository, no CI needed):
+# Usage (pulls the published Docker Hub image; no server-side build or CI):
 #   cp .env.example .env    # set UNIGO_DEFAULT_DOMAIN, UNIGO_BASE_URL, UNIGO_APP_SECRET
-#   docker compose -f deploy/ha/docker-compose.yml up -d --build
+#   docker compose -f deploy/ha/docker-compose.yml pull
+#   docker compose -f deploy/ha/docker-compose.yml up -d
+#
+# Both UniGo instances default to `sovichetra/unigo:latest`; override
+# UNIGO_IMAGE to pin a version tag or use your own registry image. Images are
+# built and pushed locally from a developer machine with scripts/publish-image.sh.
 #
 # For production put TLS in front (see docs/deployment.md); for a managed HA
 # data tier point UNIGO_DATABASE_URL at Turso Cloud instead of the local sqld.
@@ -21,12 +26,7 @@
 name: unigo-ha
 
 x-unigo-base: &unigo-base
-  image: ${UNIGO_IMAGE:-unigo:ha}
-  build:
-    context: ../..
-    dockerfile: Dockerfile
-    args:
-      GEOIP_REF: ${GEOIP_REF:-6858afa518899d27d086aae7a8ef6f2a6de0adad}
+  image: ${UNIGO_IMAGE:-sovichetra/unigo:latest}
   restart: unless-stopped
   init: true
   depends_on:

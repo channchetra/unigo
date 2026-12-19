@@ -12,17 +12,17 @@ The UX/UI is modelled on [Dub](https://github.com/dubinc/dub) (`dub.link`), whil
 - **Valkey** instead of Redis for caching, rate limiting, click dedup and the click ingestion queue — optional, with a transparent in-process fallback
 - **Country GeoIP from [ipverse/geo-ip-blocks](https://github.com/ipverse/geo-ip-blocks)** — compiled into a compact in-memory index at build time; no MaxMind account or external lookup service
 - Hand-built CSS design system inspired by Dub (Inter + Satoshi, light & dark mode, responsive)
-- **Production-ready, built locally**: hardened `docker-compose.prod.yml`, Dokploy stack built from your repo, HA reference stack (Caddy + 2× UniGo + `sqld` + Valkey), and local build/publish scripts — no GitHub CI required.
+- **Production-ready, built locally & published to Docker Hub**: hardened `docker-compose.prod.yml`, Dokploy stack, and HA reference stack (Caddy + 2× UniGo + `sqld` + Valkey) pull the published `sovichetra/unigo:latest` image; local build/publish scripts push updates — no GitHub CI required.
 
 ## Documentation
 
 | Guide | Contents |
 | --- | --- |
 | [Architecture](docs/architecture.md) | Full system design: components, libSQL storage modes, request flows, HA topology & failover, security model, performance, schema, test matrix, limits |
-| [Production deployment](docs/deployment.md) | Docker Compose production stack (local builds), reverse proxy/TLS (Caddy, Nginx), **Dokploy**, **HA deployment**, binary + systemd, backups/restore, upgrades, troubleshooting |
+| [Production deployment](docs/deployment.md) | Docker Compose production stack (published Docker Hub image), reverse proxy/TLS (Caddy, Nginx), **Dokploy**, **HA deployment**, binary + systemd, backups/restore, upgrades, troubleshooting |
 | [Configuration & operations](docs/configuration.md) | Every environment variable, libSQL modes, Valkey behaviour, GeoIP, key rules, import limits, backups, CLI, webhooks, health checks |
 | [Workspaces, groups & domains](docs/workspaces-groups-domains.md) | Multi-workspace model, roles & permission matrix, invites, user groups and access reconciliation, custom domains and Host routing |
-| [Dokploy deployment files](deploy/dokploy/README.md) | Compose stack built from your repo, environment, domains, custom domains and troubleshooting |
+| [Dokploy deployment files](deploy/dokploy/README.md) | Compose stack pulling the published image, environment, domains, custom domains and troubleshooting |
 | [HA reference stack](deploy/ha/README.md) | Caddy load balancer + 2× UniGo + shared `sqld` + Valkey, failover check and production notes |
 | [Speed benchmarks](docs/benchmarks.md) | Measured redirect latency & throughput vs public shorteners, UniGo load-test tables, Dub Vercel-checkpoint caveat, scripts in `benchmarks/` |
 
@@ -166,18 +166,19 @@ Everything runs with Compose: `unigo` (the app, serving `:3000`) and `valkey` on
 
 ### Production deployment (Docker & Dokploy)
 
-- **Docker (production, local build)**: `docker-compose.prod.yml` builds the image on your machine from the `Dockerfile` (baking the pinned ipverse GeoIP index) and runs it read-only as non-root with dropped capabilities, log rotation, health checks and a private memory-capped Valkey:
+- **Docker (production, published image)**: `docker-compose.prod.yml` pulls `sovichetra/unigo:latest` from Docker Hub (set `UNIGO_IMAGE` to pin a version tag such as `sovichetra/unigo:0.1.0` or use your own registry); the image bakes the pinned ipverse GeoIP index and runs it read-only as non-root with dropped capabilities, log rotation, health checks and a private memory-capped Valkey:
 
   ```bash
   cp .env.example .env    # set UNIGO_DEFAULT_DOMAIN, UNIGO_BASE_URL, UNIGO_APP_SECRET
-  docker compose -f docker-compose.prod.yml up -d --build
+  docker compose -f docker-compose.prod.yml pull
+  docker compose -f docker-compose.prod.yml up -d
   ```
 
-- **Dokploy**: `deploy/dokploy/` is a Compose stack that Dokploy builds directly from your Git repository on the server (no registry or CI needed). See [deploy/dokploy/README.md](deploy/dokploy/README.md) or the [production guide](docs/deployment.md#3-dokploy-deployment).
-- **High availability**: `deploy/ha/` runs Caddy (round-robin + active health checks + retries) in front of 2 stateless UniGo instances sharing a remote libSQL server (`sqld`, or point at Turso Cloud) and Valkey. See [deploy/ha/README.md](deploy/ha/README.md) and [docs/architecture.md § HA](docs/architecture.md#7-high-availability-ha-architecture).
-- **Local build helpers**: `scripts/build-image.sh` (build `unigo:prod`), `scripts/publish-image.sh` (optional multi-arch build + push to your own registry from your machine), `scripts/fetch-geoip.sh` (compile ipverse blocks; `GEOIP_REF=<commit>` to refresh).
+- **Dokploy**: `deploy/dokploy/` is a Compose stack that pulls `sovichetra/unigo:latest` from Docker Hub (no server-side build or CI needed). See [deploy/dokploy/README.md](deploy/dokploy/README.md) or the [production guide](docs/deployment.md#3-dokploy-deployment).
+- **High availability**: `deploy/ha/` runs Caddy (round-robin + active health checks + retries) in front of 2 stateless UniGo instances using the published image and sharing a remote libSQL server (`sqld`, or point at Turso Cloud) and Valkey. See [deploy/ha/README.md](deploy/ha/README.md) and [docs/architecture.md § HA](docs/architecture.md#7-high-availability-ha-architecture).
+- **Local build & publish helpers**: `scripts/build-image.sh` (build `unigo:prod`), `scripts/publish-image.sh` (optional multi-arch build + push to your own registry from your machine), `scripts/fetch-geoip.sh` (compile ipverse blocks; `GEOIP_REF=<commit>` to refresh; publish with `IMAGE=sovichetra/unigo:latest scripts/publish-image.sh`).
 
-Everything is built locally — there is no GitHub Actions workflow. Full production instructions — reverse proxy/TLS (Caddy & Nginx), backups, upgrades, hardening checklist and troubleshooting — are in [docs/deployment.md](docs/deployment.md).
+All images are built locally and pushed from a developer machine — there is no GitHub Actions workflow. Full production instructions — reverse proxy/TLS (Caddy & Nginx), backups, upgrades, hardening checklist and troubleshooting — are in [docs/deployment.md](docs/deployment.md).
 
 ### Single binary
 
@@ -310,8 +311,8 @@ src/
     api.rs         REST API v1, QR, metatags, conversion tracking endpoints
 templates/         MiniJinja templates (layouts, pages, modals, partials, icons)
 static/            CSS design system, app.js, htmx.min.js, embedded fonts, favicon
-scripts/           fetch-geoip.sh, build-image.sh, publish-image.sh (local builds)
-deploy/dokploy/    Dokploy stack built from this repository
+scripts/           fetch-geoip.sh, build-image.sh, publish-image.sh (local build & publish)
+deploy/dokploy/    Dokploy stack pulling the published image
 deploy/ha/         HA reference stack (Caddy LB + 2× UniGo + sqld + Valkey)
 docs/              Architecture, deployment, configuration, workspace/group/domain guides
 ```
@@ -340,7 +341,7 @@ UniGo re-implements these ideas in Rust with HTMX, libSQL (embedded or remote fo
 
 ```bash
 cargo check          # fast type-check
-cargo test           # 18 unit tests (URL/key rules, redirect merging, targeting, metatags, KV fallback, importer, GeoIP)
+cargo test           # 19 unit tests (URL/key rules, redirect merging, targeting, metatags, KV fallback, importer, GeoIP)
 cargo build --release
 RUST_LOG=unigo=debug cargo run
 ```

@@ -1,14 +1,15 @@
 # Dokploy deployment
 
 This folder contains everything needed to deploy UniGo on
-[Dokploy](https://dokploy.com) by building from your Git repository — no
-GitHub Actions, no container registry and no external database are required.
+[Dokploy](https://dokploy.com) using the prebuilt `sovichetra/unigo:latest`
+image from Docker Hub - no server-side build, GitHub Actions or external
+database are required.
 
-- `docker-compose.yml` — `unigo` (built on the Dokploy server from the
-  repository's `Dockerfile`) + a private, persistent **Valkey** instance.
-  The image build downloads the pinned `ipverse/geo-ip-blocks` dataset and
-  compiles the GeoIP index inside the image.
-- `unigo.svg` — logo for your Dokploy service list.
+- `docker-compose.yml` - `unigo` (published Docker Hub image; override
+  `UNIGO_IMAGE` to pin a version tag or use your own registry) + a private,
+  persistent **Valkey** instance. The image bakes the pinned
+  `ipverse/geo-ip-blocks` dataset and GeoIP index.
+- `unigo.svg` - logo for your Dokploy service list.
 
 ## Deploy from this repository
 
@@ -24,15 +25,17 @@ GitHub Actions, no container registry and no external database are required.
    UNIGO_DISABLE_SIGNUPS=0
    ```
 
-   Optional variables (libSQL HA, Google Sheets proxy, GeoIP refresh, etc.) are
-   documented in [docs/configuration.md](../../docs/configuration.md). Leave
-   `UNIGO_DATABASE_URL` unset to use embedded libSQL in the `unigo-data` volume.
+   Optional variables (libSQL HA, Google Sheets proxy, `UNIGO_IMAGE` version
+   pin, etc.) are documented in [docs/configuration.md](../../docs/configuration.md).
+   Leave `UNIGO_DATABASE_URL` unset to use embedded libSQL in the `unigo-data`
+   volume. Set `UNIGO_IMAGE=sovichetra/unigo:0.1.0` to pin a release instead of
+   tracking `:latest`.
 3. Under **Domains**, add `links.example.com` pointing to service `unigo`,
    port `3000`, with HTTPS enabled. Dokploy's Traefik terminates TLS and
    forwards `Host`, `X-Forwarded-Proto` and `X-Forwarded-For`.
-4. Click **Deploy**. Dokploy builds the image on the server (the first build
-   takes a few minutes; the GeoIP dataset is downloaded during the build) and
-   starts `unigo` + `valkey`. Follow the build/deploy logs.
+4. Click **Deploy**. Dokploy pulls `sovichetra/unigo:latest` from Docker Hub
+   (no build runs on the server) and starts `unigo` + `valkey`. Follow the
+   deploy logs.
 5. Check `https://links.example.com/health` — it should return
    `"status":"ok"`, `"databaseEngine":"libsql"`, `"databaseMode":"local"` and
    `"backend":"valkey"`.
@@ -42,21 +45,20 @@ GitHub Actions, no container registry and no external database are required.
    public sign-up closes automatically. Pending workspace invite links still
    let invited people create an account through the invite flow.
 
-### Using a prebuilt image instead (built on your machine)
+### Custom images and version pins
 
-If you prefer not to build on the Dokploy server, build and push the image from
-your own machine with your own registry credentials:
+The stack defaults to `sovichetra/unigo:latest`. Set `UNIGO_IMAGE` in Dokploy
+(for example `sovichetra/unigo:0.1.0`) to pin a release or point at your own
+registry image. To ship your own changes, build and push from your machine:
 
 ```bash
-docker login registry.example.com
-IMAGE=registry.example.com/team/unigo:0.1.0 scripts/publish-image.sh
+IMAGE=sovichetra/unigo:latest scripts/publish-image.sh
+IMAGE=sovichetra/unigo:0.1.0 scripts/publish-image.sh
 ```
 
-Then either set `UNIGO_IMAGE=registry.example.com/team/unigo:0.1.0` in Dokploy
-(redeploy; the image is used if present, and you can remove the `build:` block
-in a fork/override), or paste the compose file into a Dokploy Compose service
-with `image:` set to your tag and no `build:` section. To pull a private image,
-configure registry credentials in Dokploy.
+Then press **Redeploy** in Dokploy to pull the new image. For a private
+registry, run `docker login` on the build machine and configure registry
+credentials in Dokploy.
 
 ## Custom short-link domains
 
@@ -85,16 +87,16 @@ workspace that owns it; the dashboard stays on the main domain.
 
 ## Updating
 
-Push your changes to the branch configured in Dokploy and press **Redeploy**;
-Dokploy rebuilds from the repository and rolls the container. To pin a
-release, tag the image you built locally (`UNIGO_IMAGE=...`) rather than
-rebuilding from the branch.
+Build and push a new image from your machine (`IMAGE=sovichetra/unigo:latest
+scripts/publish-image.sh`), then press **Redeploy** in Dokploy; it pulls the
+new image and rolls the container. To pin a release, set `UNIGO_IMAGE` to a
+version tag (e.g. `sovichetra/unigo:0.1.0`). Take a database backup first.
 
 ## Troubleshooting
 
 | Symptom | Fix |
 | --- | --- |
-| Build fails downloading `geo-ip-blocks` | The Docker build needs outbound HTTPS to `github.com`. Check server egress/proxy settings, or pass `GEOIP_REF` / pre-download and mirror the archive. |
+| Image pull fails | Confirm the Dokploy server can reach Docker Hub; if you pinned `UNIGO_IMAGE` to a private registry, add registry credentials in Dokploy. Custom builds (`scripts/publish-image.sh`) need outbound HTTPS to `github.com` to download `geo-ip-blocks` when run locally. |
 | `502 Bad Gateway` after deploy | Check the deploy logs; make sure the domain maps to service `unigo`, port `3000`, and the container is healthy. |
 | Login cookies not sticking / links use `http://` | Ensure the domain has HTTPS enabled and `UNIGO_BASE_URL=https://<domain>`. |
 | Custom domain shows the UniGo landing page | The domain is not added/verified in a workspace, or it isn't mapped to `unigo:3000` in Dokploy. |

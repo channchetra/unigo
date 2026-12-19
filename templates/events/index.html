@@ -79,14 +79,14 @@
         </div>
       </div>
     </details>
-    <div class="flex items-center justify-between gap-2 mt-3 flex-wrap">
+    <div class="filter-actions">
       <div class="flex items-center gap-2 flex-wrap">
         {% if f.active_count > 0 %}
         <a class="btn btn-ghost btn-sm" href="/{{ ws.slug }}/events">{{ icons.icon("x") }} Clear filters</a>
         {% endif %}
         <button type="submit" class="btn btn-secondary btn-sm">{{ icons.icon("refresh") }} Apply</button>
       </div>
-      <span class="text-xs text-muted">Every tracked click and QR scan appears here · times in UTC</span>
+      <span class="filter-hint">Every tracked click and QR scan appears here · times in UTC</span>
     </div>
   </div>
   <div id="events-content">

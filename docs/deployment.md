@@ -15,9 +15,10 @@ Internet ──HTTPS──▶ reverse proxy / load balancer (Caddy, Nginx, Traef
 
 - The dashboard and all custom short-link domains are served by the same
   UniGo container(s). UniGo decides what to do from the `Host` header.
-- **All images are built locally** from the repository's `Dockerfile` (on your
-  machine or on the deployment server). There is no GitHub Actions workflow and
-  no required container registry. The build downloads the pinned
+- **Images are built locally and published to Docker Hub** from the repository's
+  `Dockerfile`; production stacks pull `sovichetra/unigo:latest` (override
+  `UNIGO_IMAGE` to pin a version tag like `sovichetra/unigo:0.1.0`). There is no
+  GitHub Actions workflow or CI build. The build downloads the pinned
   `ipverse/geo-ip-blocks` dataset and compiles the GeoIP index into the image.
 - Embedded libSQL lives in the `unigo-data` volume; back it up.
 - Valkey is optional: if it is missing or unreachable, UniGo falls back to an
@@ -37,9 +38,9 @@ The repository contains:
 | File | Purpose |
 | --- | --- |
 | `docker-compose.yml` | Local development / evaluation. Builds the image from source and starts `unigo` + `valkey`. |
-| `docker-compose.prod.yml` | Single-node production stack. Builds the image locally from the `Dockerfile`, runs read-only with dropped capabilities, log rotation, health checks and a memory-capped private Valkey. |
-| `deploy/ha/docker-compose.yml` | High-availability reference stack: Caddy load balancer + 2× UniGo + shared `sqld` (libSQL) + Valkey. |
-| `deploy/dokploy/docker-compose.yml` | Dokploy stack built from this repository on the Dokploy server. |
+| `docker-compose.prod.yml` | Single-node production stack. Pulls the published `sovichetra/unigo:latest` image (override `UNIGO_IMAGE`), runs read-only with dropped capabilities, log rotation, health checks and a memory-capped private Valkey. |
+| `deploy/ha/docker-compose.yml` | High-availability reference stack: Caddy load balancer + 2× UniGo (published image) + shared `sqld` (libSQL) + Valkey. |
+| `deploy/dokploy/docker-compose.yml` | Dokploy stack pulling the published `sovichetra/unigo:latest` image from Docker Hub. |
 
 ### Steps
 
@@ -66,11 +67,13 @@ RUST_LOG=unigo=info
 > on the default domain; `UNIGO_BASE_URL` is the public `https://` URL of the
 > dashboard (used in invite links, redirects and the UI).
 
-Build and start the stack locally (first build downloads Rust crates and the
-pinned ipverse dataset; later builds are cached):
+Pull and start the stack (the default image is `sovichetra/unigo:latest` from
+Docker Hub; set `UNIGO_IMAGE` in `.env` to pin a version tag or use your own
+registry):
 
 ```bash
-docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml pull
+docker compose -f docker-compose.prod.yml up -d
 docker compose -f docker-compose.prod.yml ps
 curl -fsS https://links.example.com/health
 ```
@@ -90,20 +93,21 @@ Example `/health` response:
 }
 ```
 
-Useful local build helpers:
+### Building and publishing images
+
+Images are built locally on a developer machine and pushed to Docker Hub (no CI):
 
 ```bash
-scripts/build-image.sh                 # docker build -t unigo:prod .
-GEOIP_REF=<ipverse-commit> scripts/build-image.sh   # refresh country IP blocks
+scripts/build-image.sh                              # single-arch docker build -t unigo:prod .
+IMAGE=sovichetra/unigo:latest scripts/publish-image.sh   # multi-arch build + push
+IMAGE=sovichetra/unigo:0.1.0 scripts/publish-image.sh    # also push a pinned version tag
+GEOIP_REF=<ipverse-commit> IMAGE=sovichetra/unigo:latest scripts/publish-image.sh  # refresh IP blocks
 ```
 
-To deploy a locally built multi-arch image to your own registry (optional):
-
-```bash
-docker login registry.example.com
-IMAGE=registry.example.com/team/unigo:0.1.0 scripts/publish-image.sh
-# then set UNIGO_IMAGE=registry.example.com/team/unigo:0.1.0 in .env
-```
+To publish to another registry, set `IMAGE=registry.example.com/team/unigo:0.1.0`
+and point `UNIGO_IMAGE` at it in `.env` (or the Dokploy/HA environment). The
+publish script requires `docker login` (or `docker login <registry>` for a
+private registry).
 
 ### Storage configuration (libSQL)
 
@@ -137,13 +141,13 @@ Remove the `valkey` service and `UNIGO_VALKEY_URL` from the compose file, or run
 the binary/container directly:
 
 ```bash
-docker build -t unigo:prod .
+docker pull sovichetra/unigo:latest
 docker run -d --name unigo --restart unless-stopped \
   -p 3000:3000 -v unigo-data:/data \
   -e UNIGO_DEFAULT_DOMAIN=links.example.com \
   -e UNIGO_BASE_URL=https://links.example.com \
   -e UNIGO_APP_SECRET="$(openssl rand -hex 32)" \
-  unigo:prod
+  sovichetra/unigo:latest
 ```
 
 Everything (including click ingestion) falls back to in-process/embedded
@@ -273,22 +277,25 @@ behind another trusted proxy.)
   (`CF-IPCountry`, `X-Vercel-IP-Country`, `X-Country-Code`, `X-Geo-Country`).
 - Region/city/continent are not part of ipverse blocks and come from those
   proxy headers when present (for example `X-Vercel-IP-City`, `CF-IPCity`).
-- To refresh IP blocks after upstream updates, rebuild the image with a new
-  `GEOIP_REF` commit/tag (`GEOIP_REF=... docker compose -f docker-compose.prod.yml build`),
-  or mount a compiled `ipverse.bin` and set `UNIGO_GEOIP_FILE`.
+- To refresh IP blocks after upstream updates, rebuild and publish the image
+  with a new `GEOIP_REF` commit/tag
+  (`GEOIP_REF=... IMAGE=sovichetra/unigo:latest scripts/publish-image.sh`),
+  then run `docker compose -f docker-compose.prod.yml pull` and
+  `docker compose -f docker-compose.prod.yml up -d`; alternatively mount a
+  compiled `ipverse.bin` and set `UNIGO_GEOIP_FILE`.
 
 ---
 
 ## 3. Dokploy deployment
 
-Dokploy runs UniGo as a Compose service, building the image on the Dokploy
-server from your Git repository (no registry or CI required), behind Dokploy's
-Traefik proxy with automatic HTTPS. Ready-made files live in
-[`deploy/dokploy/`](../deploy/dokploy/):
+Dokploy runs UniGo as a Compose service pulling the published
+`sovichetra/unigo:latest` image from Docker Hub behind Dokploy's Traefik proxy
+with automatic HTTPS. No server-side build, registry setup or CI is required.
+Ready-made files live in [`deploy/dokploy/`](../deploy/dokploy/):
 
-- `docker-compose.yml` — `unigo` built from this repo (`context: ../..`) +
-  private Valkey + volumes.
-- `README.md` — focused Dokploy steps and troubleshooting.
+- `docker-compose.yml` - `unigo` (published image, override `UNIGO_IMAGE` to
+  pin a version) + private Valkey + volumes.
+- `README.md` - focused Dokploy steps and troubleshooting.
 
 ### Steps
 
@@ -305,15 +312,14 @@ Traefik proxy with automatic HTTPS. Ready-made files live in
    ```
 
    Optional: `UNIGO_DATABASE_URL` / `UNIGO_DATABASE_AUTH_TOKEN` for a remote
-   libSQL/Turso database, `GEOIP_REF` to refresh IP blocks at build time,
-   `UNIGO_GOOGLE_SHEETS_BASE` for an egress proxy. See
+   libSQL/Turso database, `UNIGO_IMAGE` to pin a version tag or use your own
+   registry image, `UNIGO_GOOGLE_SHEETS_BASE` for an egress proxy. See
    [configuration.md](configuration.md).
 3. In **Domains**, add `links.example.com` → service `unigo`, port `3000`,
    HTTPS enabled. Traefik obtains the certificate automatically and forwards
    the original `Host`.
-4. **Deploy**. Dokploy clones the repository and builds the image on the server
-   (first build downloads crates + ipverse data; takes a few minutes). Tail the
-   build/deploy logs.
+4. **Deploy**. Dokploy pulls `sovichetra/unigo:latest` from Docker Hub and starts
+   `unigo` + `valkey`; no build runs on the server. Tail the deploy logs.
 5. Verify `https://links.example.com/health` and create the owner account. Set
    `UNIGO_DISABLE_SIGNUPS=1` and redeploy if the instance should be invite-only.
 
@@ -327,36 +333,40 @@ Traefik proxy with automatic HTTPS. Ready-made files live in
    record `_unigo.<domain>` and click **Verify** (or set
    `UNIGO_AUTO_VERIFY_DOMAINS=1` for internal deployments).
 
-### Prebuilt image option
+### Custom images / pinning a version
 
-If you prefer not to build on the Dokploy server, build and push from your own
-machine (after `docker login` to your registry):
+The stack defaults to `sovichetra/unigo:latest`. Set `UNIGO_IMAGE` in Dokploy
+(e.g. `sovichetra/unigo:0.1.0`) to pin a release. To ship your own changes,
+build and push from your machine:
 
 ```bash
-IMAGE=registry.example.com/team/unigo:0.1.0 scripts/publish-image.sh
+IMAGE=sovichetra/unigo:latest scripts/publish-image.sh
+IMAGE=sovichetra/unigo:0.1.0 scripts/publish-image.sh
 ```
 
-Then remove the `build:` block from the compose file (or use a raw Compose
-service with `image: registry.example.com/team/unigo:0.1.0`) and configure
-registry credentials in Dokploy if the image is private.
+Then redeploy in Dokploy to pull the new image. For a private registry, add
+`docker login` on the build machine and configure registry credentials in
+Dokploy.
 
 ### Data & updates on Dokploy
 
 - Volumes: `unigo-data` (libSQL; also replica file if enabled) and
   `valkey-data` (Valkey AOF), prefixed with the project name, persistent across
   redeploys.
-- Updating: push to your Git branch and press **Redeploy**; Dokploy rebuilds
-  and rolls the container. Take a database backup first.
+- Updating: build and push the new image locally (`scripts/publish-image.sh`),
+  then press **Redeploy** in Dokploy to pull it and roll the container. Take a
+  database backup first.
 - For multi-instance HA on Dokploy, deploy the `deploy/ha` stack (or two
   services sharing a remote libSQL/Turso endpoint and Valkey); see
   [architecture.md § HA](architecture.md#7-high-availability-ha-architecture).
 
 ### Coolify / other Compose platforms
 
-Any platform that can build/run a Docker Compose stack works the same way: use
+Any platform that can run a Docker Compose stack works the same way: use
 `docker-compose.prod.yml` (or `deploy/ha/docker-compose.yml`), supply the
 `UNIGO_*` variables, map your domain to the `unigo` service on port `3000`, and
-leave Valkey private.
+leave Valkey private. Both stacks pull the published Docker Hub image; override
+`UNIGO_IMAGE` to pin a version or use your own build.
 
 ---
 
@@ -380,10 +390,11 @@ in [`deploy/ha/`](../deploy/ha/):
 
 ```bash
 # from the repository root
-UNIGO_APP_SECRET="$(openssl rand -hex 32)" \
-UNIGO_BASE_URL="https://links.example.com" \
-UNIGO_DEFAULT_DOMAIN="links.example.com" \
-docker compose -f deploy/ha/docker-compose.yml up -d --build
+export UNIGO_APP_SECRET="$(openssl rand -hex 32)"
+export UNIGO_BASE_URL="https://links.example.com"
+export UNIGO_DEFAULT_DOMAIN="links.example.com"
+docker compose -f deploy/ha/docker-compose.yml pull
+docker compose -f deploy/ha/docker-compose.yml up -d
 ```
 
 Key points:
@@ -472,24 +483,26 @@ provider's restore mechanism (or import a SQL dump).
 ## 6. Upgrades & rollbacks
 
 1. Take a database backup.
-2. Rebuild and recreate (local build):
+2. Pull and recreate with the published image:
 
    ```bash
-   git pull
-   docker compose -f docker-compose.prod.yml up -d --build
+   docker compose -f docker-compose.prod.yml pull
+   docker compose -f docker-compose.prod.yml up -d
    ```
 
-   On Dokploy: push changes and press **Redeploy**. For a HA stack, roll
-   instances one at a time (the LB routes around unhealthy/stopped instances).
+   On Dokploy press **Redeploy** to pull the latest image. For a HA stack run
+   `pull` then roll `unigo-1` and `unigo-2` one at a time (the LB routes around
+   unhealthy/stopped instances). To publish your own update, build and push
+   from your machine first: `IMAGE=sovichetra/unigo:latest scripts/publish-image.sh`.
 3. Schema changes are additive and applied automatically on startup (including
    lightweight `PRAGMA table_info` → `ALTER TABLE` migrations for older
    databases).
 4. Check `/health` (expect `"databaseEngine":"libsql"`, `"databaseMode"` matching
    your config) and logs.
-5. **Rollback**: check out the previous release and rebuild (`git checkout
-   <tag>` → `up -d --build`), or redeploy your previously built local image
-   tag. Restore the database backup only if a release notes an incompatible
-   schema change.
+5. **Rollback**: pin the previous release by setting `UNIGO_IMAGE` to its
+   version tag (e.g. `sovichetra/unigo:0.1.0`), then run `pull` and `up -d`, or
+   redeploy the previous image tag. Restore the database backup only if a
+   release notes an incompatible schema change.
 
 ---
 
@@ -582,7 +595,7 @@ files.
 | `/health` shows `database: error` / 503 | Database file not writable, or remote libSQL/sqld unreachable or auth token invalid. Check logs; `Docker logs sqld` for HA. |
 | `cache.backend: memory` in `/health` | Valkey unreachable. Check `docker compose logs valkey`; app still works via in-process fallback. |
 | Logs say `No ipverse GeoIP dataset found` | Custom binary/non-Docker run without data. Run `scripts/fetch-geoip.sh` or set `UNIGO_GEOIP_FILE`; proxy country headers still work as fallback. |
-| GeoIP country seems wrong or stale | Rebuild the image / index with a newer `GEOIP_REF` commit from ipverse/geo-ip-blocks. If behind a proxy, confirm it overwrites `X-Forwarded-For`. |
+| GeoIP country seems wrong or stale | Publish a new image with a newer `GEOIP_REF` commit from ipverse/geo-ip-blocks (or refresh the mounted `UNIGO_GEOIP_FILE` index). If behind a proxy, confirm it overwrites `X-Forwarded-For`. |
 | Custom domain shows landing page / 404 | DNS not pointing at the server, proxy not configured for the host, or domain not added/verified in the workspace. Check `curl -H 'Host: go.example.com' http://127.0.0.1:3000/your-key`. |
 | Google Sheets import says "returned a web page instead of CSV" | In Google Sheets choose **Share → Anyone with the link → Viewer**, or **File → Share → Publish to web**; make sure the link is a `docs.google.com/spreadsheets/…` URL. |
 | Excel import says "Could not read the spreadsheet" / expands too large | Upload a valid `.xlsx`/`.xls`/`.xlsb`/`.ods` under 8 MB that expands to ≤ 64 MB with ≤ 5000 rows; export again from your spreadsheet app or split the file. |

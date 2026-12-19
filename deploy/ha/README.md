@@ -34,10 +34,11 @@ one or more servers:
 
 ```bash
 # from the repository root
-UNIGO_APP_SECRET="$(openssl rand -hex 32)" \
-UNIGO_BASE_URL="http://localhost:3000" \
-UNIGO_DEFAULT_DOMAIN="localhost:3000" \
-docker compose -f deploy/ha/docker-compose.yml up -d --build
+export UNIGO_APP_SECRET="$(openssl rand -hex 32)"
+export UNIGO_BASE_URL="http://localhost:3000"
+export UNIGO_DEFAULT_DOMAIN="localhost:3000"
+docker compose -f deploy/ha/docker-compose.yml pull
+docker compose -f deploy/ha/docker-compose.yml up -d
 ```
 
 Then check `http://localhost:3000/health`:
@@ -52,9 +53,12 @@ Then check `http://localhost:3000/health`:
 }
 ```
 
-The image is built locally from this repository's `Dockerfile` (including the
-pinned ipverse GeoIP index). Put `.env` values in
-[`.env.example`](../../.env.example) or pass them as shown.
+Both UniGo instances pull the published Docker Hub image
+`sovichetra/unigo:latest` (override `UNIGO_IMAGE` to pin a version tag such as
+`sovichetra/unigo:0.1.0` or use your own registry build); the image includes
+the pinned ipverse GeoIP index. Put `.env` values in
+[`.env.example`](../../.env.example) or pass them as shown. New images are
+built and pushed locally with `scripts/publish-image.sh`.
 
 ### Test the full HA stack
 

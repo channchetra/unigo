@@ -22,10 +22,10 @@
         <span class="moon-icon">{{ icons.icon("moon") }}</span>
       </button>
       {% if user %}
-        <a class="btn btn-secondary btn-sm" href="/account/settings">Account</a>
+        <a class="btn btn-secondary btn-sm landing-hide-sm" href="/account/settings">Account</a>
         <a class="btn btn-primary btn-sm" href="{{ dashboard_url or '/' }}">Dashboard {{ icons.icon("arrow-right") }}</a>
       {% else %}
-        <a class="btn btn-ghost btn-sm" href="/login">Log in</a>
+        <a class="btn btn-ghost btn-sm landing-hide-sm" href="/login">Log in</a>
         {% if not signups_disabled %}<a class="btn btn-primary btn-sm" href="/register">Sign up</a>{% endif %}
       {% endif %}
     </div>
@@ -238,13 +238,13 @@ curl -X POST {{ app_url }}/api/v1/links \
       </div>
     </div>
     <div class="bento-card span-8" id="selfhosted">
-      <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:28px;align-items:center">
+      <div class="selfhost-grid">
         <div>
           <span class="bento-icon">{{ icons.icon("server") }}</span>
           <h3>Lightweight, self-hosted, yours forever</h3>
           <p>One Rust binary serving server-rendered pages with HTMX. libSQL embeds your data locally or connects to remote sqld/Turso for HA, Valkey (optional) powers caching, rate limits and the click queue. No Postgres, no Kafka, no cloud accounts required.</p>
         </div>
-        <div class="mini-target" style="grid-template-columns:1fr 1fr">
+        <div class="mini-target">
           <div class="cell"><strong>{{ icons.icon("zap") }} Rust + Axum</strong><code>fast, single binary</code></div>
           <div class="cell"><strong>{{ icons.icon("database") }} libSQL (Turso)</strong><code>embedded or remote HA</code></div>
           <div class="cell"><strong>{{ icons.icon("layers") }} Valkey</strong><code>cache · queue · limits</code></div>

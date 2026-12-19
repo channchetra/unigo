@@ -23,7 +23,7 @@
       <span class="badge badge-inverted">Default</span>
       {% if is_primary_default %}<span class="badge badge-blue">Primary for new links</span>{% endif %}
     </div>
-    <div class="entity-desc" style="-webkit-line-clamp:1;min-height:0;margin-top:3px">Your deployment's built-in short domain. Every workspace can create links on it — configure <code class="font-mono">UNIGO_DEFAULT_DOMAIN</code> to change it.</div>
+    <div class="entity-desc default-domain-desc">Your deployment's built-in short domain. Every workspace can create links on it - configure <code class="font-mono">UNIGO_DEFAULT_DOMAIN</code> to change it.</div>
   </div>
   {% if is_manager and not is_primary_default %}
   <button type="button" class="btn btn-secondary btn-sm" hx-post="/{{ ws.slug }}/domains/default/primary" hx-swap="none">{{ icons.icon("star") }} Make primary</button>
