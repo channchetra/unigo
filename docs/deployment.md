@@ -219,6 +219,10 @@ proxy (Dokploy, Coolify, cloud LB) in front. Requirements:
 - Allow request bodies up to ~12 MB for Excel import uploads.
 - Do not cache `/health` or dashboard responses; short-link redirects (`302`)
   should not be cached by your proxy (UniGo handles link caching itself).
+- Add every custom short-link host to the proxy as well (or use a wildcard
+  certificate with a DNS challenge) so clients get a valid certificate for it.
+  Adding/verifying a domain in UniGo checks DNS ownership and routes the `Host`
+  to the right workspace; UniGo itself does not perform ACME/TLS issuance.
 
 ### Caddy (automatic HTTPS, including custom short domains)
 
