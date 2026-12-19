@@ -1,12 +1,14 @@
 {% set accent = (item.key|length % 5) + 1 %}
 {% set short_url = scheme ~ "://" ~ item.domain ~ "/" ~ item.key %}
+{% set short_label = item.domain ~ "/" ~ item.key %}
+{% set display_title = item.title or short_label %}
 {% set is_expired = item.expires_at and item.expires_at <= now %}
 {% set is_maxed = item.max_clicks and item.clicks >= item.max_clicks %}
 <div class="link-card {% if item.archived %}link-archived{% endif %}">
   <span class="link-favicon accent-{{ accent }}">{{ (item.title or item.domain)[:1]|upper }}</span>
   <div class="link-main">
     <div class="link-title-row">
-      <a class="link-title" href="/{{ ws.slug }}/links/{{ item.domain }}/{{ item.key }}" title="{{ item.title or item.domain }}/{{ item.key }}">{{ item.title or (item.url|prettyurl) }}</a>
+      <a class="link-title" href="/{{ ws.slug }}/links/{{ item.domain }}/{{ item.key }}" title="{{ display_title }}">{{ display_title }}</a>
       {% if item.archived %}<span class="badge badge-gray">{{ icons.icon("archive") }} Archived</span>{% endif %}
       {% if is_expired %}<span class="badge badge-red">{{ icons.icon("clock") }} Expired</span>{% endif %}
       {% if is_maxed %}<span class="badge badge-red">{{ icons.icon("hash") }} Limit reached</span>{% endif %}
@@ -31,7 +33,7 @@
     <div class="link-actions">
       <button type="button" class="btn btn-ghost btn-icon btn-sm" data-copy="{{ short_url }}" aria-label="Copy short link" title="Copy short link: {{ item.domain }}/{{ item.key }}">{{ icons.icon("copy") }}</button>
       <a class="btn btn-ghost btn-icon btn-sm" href="{{ short_url }}" target="_blank" rel="noopener noreferrer" aria-label="Open short link" title="Open short link: {{ item.domain }}/{{ item.key }}">{{ icons.icon("external") }}</a>
-      <a class="btn btn-ghost btn-icon btn-sm" href="/api/qr/{{ item.id }}?format=png&amp;download=1" download aria-label="Download QR code" title="Download QR code">{{ icons.icon("qr") }}</a>
+      <button type="button" class="btn btn-ghost btn-icon btn-sm" hx-get="/{{ ws.slug }}/links/{{ item.id }}/qr" hx-target="#modal-root" hx-swap="innerHTML" aria-label="QR code" title="QR code">{{ icons.icon("qr") }}</button>
       <div class="dropdown">
         <button type="button" class="btn btn-ghost btn-icon btn-sm" data-menu-toggle aria-label="Link actions">{{ icons.icon("dots") }}</button>
         <div class="menu">

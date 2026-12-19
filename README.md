@@ -42,7 +42,7 @@ The UX/UI is modelled on [Dub](https://github.com/dubinc/dub) (`dub.link`), whil
 - Archive / restore, duplicate, delete, CSV export
 - **Batch import** from pasted CSV, **CSV/Excel upload** (`.csv`, `.xlsx`, `.xls`, `.xlsb`, `.ods`) or a **Google Sheets link** (shared "Anyone with the link" or published to web); up to 5000 rows / 8 MB per batch, zip-bomb guarded, SSRF-safe allowlist
 - Search, filter (domain, tag, folder, archived) and sort with HTMX-powered live updates
-- 14-day click sparkline on every link card
+- Compact 2-line link list (title or short link key, with destination target below) with inline copy, open, QR preview/download actions and a 14-day click sparkline
 
 ### Analytics
 - Country/region/city/device/browser data with country resolved from client IPs via ipverse blocks
