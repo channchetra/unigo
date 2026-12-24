@@ -147,6 +147,7 @@ pub fn router(state: SharedState) -> Router {
             "/api/v1/links/{id}",
             get(api::v1_get_link).patch(api::v1_update_link).delete(api::v1_delete_link),
         )
+        .route("/api/v1/folders", get(api::v1_list_folders))
         .route("/api/v1/domains", get(api::v1_list_domains).post(api::v1_create_domain))
         .route("/api/v1/analytics", get(api::v1_analytics))
         // ── misc ──

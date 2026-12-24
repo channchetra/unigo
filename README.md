@@ -106,13 +106,14 @@ Bearer token authentication (`Authorization: Bearer unigo_…`), scoped per key:
 | GET | `/api/v1/links/{id}` | `links.read` | Retrieve a link |
 | PATCH | `/api/v1/links/{id}` | `links.write` | Partially update a link |
 | DELETE | `/api/v1/links/{id}` | `links.write` | Delete a link |
+| GET | `/api/v1/folders` | `links.read` | List workspace folders (`id`, `name`, description, `linkCount`) |
 | GET | `/api/v1/domains` | `domains.read` | List custom domains |
 | POST | `/api/v1/domains` | `domains.write` | Add a custom domain (returns DNS records) |
 | GET | `/api/v1/analytics` | `analytics.read` | Clicks, unique visitors, QR scans, conversions, timeseries & breakdowns |
 
-**What the REST API covers:** `/api/v1/links` supports list/filter/get/create/update/delete with every link-builder field (`url`, `domain`, `key`, `title`, `description`, `image`, `video`, `expiredUrl`, `ios`, `android`, `geo`, UTM fields, `ref`, `comments`, `folderId`, `tags` by name, `proxy`, `rewrite`, `trackConversion`, `doIndex`, `maxClicks`, `expiresAt`, `password`; `null` clears optional values), including workspace random-key rules when `key` is omitted. `/api/v1/domains` lists domains and adds them (returning DNS verification records); analytics read is available through `/api/v1/analytics`.
+**What the REST API covers:** `/api/v1/links` supports list/filter/get/create/update/delete with every link-builder field (`url`, `domain`, `key`, `title`, `description`, `image`, `video`, `expiredUrl`, `ios`, `android`, `geo`, UTM fields, `ref`, `comments`, `folderId` or `folder` by name, `tags` by name, `proxy`, `rewrite`, `trackConversion`, `doIndex`, `maxClicks`, `expiresAt`, `password`; `null` clears optional values). The API key selects the workspace — `/api/v1/*` has no workspace parameter; create one API key per workspace in **Settings → API Keys**. When `key` is omitted/empty on create, a unique key is generated following the workspace's **Random link key rule** (Settings → General), or a per-request `keyRule` override (same syntax: `4-12`, `8`, `xxxx-####`). `/api/v1/folders` lists folders for `folderId`/`folder` assignment; `/api/v1/domains` lists/adds domains; `/api/v1/analytics` returns aggregated analytics.
 
-**Not exposed via REST v1 (dashboard only for now):** domain verification, editing/renaming, setting primary and deleting domains; link archive/restore and duplicate; tag/folder/UTM template management; bulk CSV/Excel/Google Sheets import and CSV exports; event/customer row lists; webhooks, API-key creation/revocation, members/invites/groups, workspaces and account settings. Those stay session-protected on purpose (workspace API keys are scoped for link/domain/analytics automation).
+**Not exposed via REST v1 (dashboard only for now):** domain verification, editing/renaming, setting primary and deleting domains; link archive/restore and duplicate; folder creation/edit/delete and tag/UTM template management; bulk CSV/Excel/Google Sheets import and CSV exports; event/customer row lists; webhooks, API-key creation/revocation, members/invites/groups, workspaces and account settings. Those stay session-protected on purpose (workspace API keys are scoped for link/domain/analytics automation).
 
 ```bash
 curl -X POST https://unigo.example.com/api/v1/links \
@@ -128,6 +129,16 @@ curl -X POST https://unigo.example.com/api/v1/links \
     "geo": { "DE": "https://example.com/de" },
     "ios": "https://apps.apple.com/app"
   }'
+```
+
+Workspace, folder and generated key:
+```bash
+# API key chooses the workspace; omit key to generate one (workspace rule, or keyRule override).
+# `folder` resolves an existing folder by name in this workspace (or use folderId).
+curl -X POST https://unigo.example.com/api/v1/links \
+  -H "Authorization: Bearer unigo_." \
+  -H "Content-Type: application/json" \
+  -d '{ "url": "https://example.com/campaign", "folder": "Campaigns", "keyRule": "xx-####" }'
 ```
 
 Additional public endpoints:
@@ -360,7 +371,7 @@ With the Docker Compose stack running:
 node tests/e2e.mjs
 ```
 
-The suite has **89 checks** covering registration/login/sessions, API keys & scopes, REST CRUD, redirector behaviour (UTM/query merging, attribution, no-track, bots, geo/device targeting, cloaking, OG proxy), password/expiry/click-limit controls, Valkey click pipeline, analytics/events/conversions, **GeoIP from ipverse blocks** (including overriding proxy country headers and fallback), QR codes, metadata fetching, custom domains via Host routing, tags/folders/UTM templates, builder form flows, **random key rules** (range/pattern across builder, random-key API, API creation and import), CSV export/import, **CSV file upload, `.xlsx` upload and Google Sheets import** (allowlist validation + mock server flow), the free edition (no pricing/billing routes, no tag limits), members/invites/roles, **groups & multi-workspace access**, workspaces, signed webhooks (HMAC), account settings, password change and logout.
+The suite has **90 checks** covering registration/login/sessions, API keys & scopes, REST CRUD, redirector behaviour (UTM/query merging, attribution, no-track, bots, geo/device targeting, cloaking, OG proxy), password/expiry/click-limit controls, Valkey click pipeline, analytics/events/conversions, **GeoIP from ipverse blocks** (including overriding proxy country headers and fallback), QR codes, metadata fetching, custom domains via Host routing, tags/folders/UTM templates, builder form flows, **random key rules** (range/pattern across builder, random-key API, API creation and import), CSV export/import, **CSV file upload, `.xlsx` upload and Google Sheets import** (allowlist validation + mock server flow), the free edition (no pricing/billing routes, no tag limits), members/invites/roles, **groups & multi-workspace access**, workspaces, signed webhooks (HMAC), account settings, password change and logout.
 
 A separate suite, `tests/signups-disabled.mjs`, verifies first-admin bootstrap (registering the first admin with `UNIGO_DISABLE_SIGNUPS=1` on an empty database), that public signup closes right after, and that pending workspace invites still allow invite-only registration. See [docs/deployment.md](docs/deployment.md#lock-down-registration-and-first-admin-bootstrap).
 

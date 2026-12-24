@@ -264,13 +264,15 @@ Shutdown flushes remaining queued events.
 - REST API v1 uses `Authorization: Bearer unigo_…`; only the SHA-256 hash is
   stored. Scopes: `links.read`, `links.write`, `domains.read`, `domains.write`,
   `analytics.read`; keys can expire and are workspace-scoped.
-- `/api/v1/links` supports link CRUD with all link-builder fields;
-  `/api/v1/domains` supports listing and adding domains; `/api/v1/analytics`
-  exposes aggregated analytics. Domain verification/edit/primary/delete,
-  archive/restore, taxonomy/UTM CRUD, imports/exports, webhooks/API keys and
-  member/group/workspace settings remain session-authenticated dashboard routes
-  (see README API coverage notes). QR codes: `/api/qr/{link_id}` (SVG/PNG,
-  colors, size).
+- `/api/v1/links` supports link CRUD with all link-builder fields, including
+  `folder` by name, `tags` by name and an optional per-create `keyRule`
+  override (otherwise the workspace key rule applies when `key` is omitted);
+  `/api/v1/folders` lists workspace folders; `/api/v1/domains` supports listing
+  and adding domains; `/api/v1/analytics` exposes aggregated analytics. Domain
+  verification/edit/primary/delete, archive/restore, folder/tag/UTM CRUD,
+  imports/exports, webhooks/API keys and member/group/workspace settings remain
+  session-authenticated dashboard routes (see README API coverage notes). QR
+  codes: `/api/qr/{link_id}` (SVG/PNG, colors, size).
 - Conversions: `GET|POST /api/track/lead` and `/api/track/sale` (CORS enabled)
   look up the click, update link counters, write `conversions`, and dispatch
   signed webhooks.
@@ -638,7 +640,7 @@ tests/e2e.mjs      Zero-dependency Node E2E suite
   patterns, invalid rules), redirect URL merging, targeting, metatags, KV
   fallback and URL masking, importer CSV parsing + Google Sheets URL
   conversion/SSRF validation, GeoIP build/load/lookup + overlap handling.
-- **End-to-end suite (89 checks, `tests/e2e.mjs`)** run against four storage
+- **End-to-end suite (90 checks, `tests/e2e.mjs`)** run against four storage
   topologies:
   1. Local libSQL embedded file (default single-node stack).
   2. Remote libSQL (`sqld`) direct instance.

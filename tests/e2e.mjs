@@ -597,6 +597,52 @@ await test("GET list, search, pagination header and single fetch work", async ()
   eq((await json(one)).title, "Main E2E Link");
 });
 
+await test("REST API: folders listing, folder name assignment and keyRule override", async () => {
+  const folderName = `api-folder-${suffix}`;
+  const fRes = await ada.post(`/${ws}/folders`, { form: { name: folderName, description: "" }, headers: HX });
+  eq(fRes.status, 200);
+  const foldersRes = await anon.get("/api/v1/folders", { headers: apiAuth(apiToken) });
+  eq(foldersRes.status, 200);
+  const folder = (await json(foldersRes)).find((f) => f.name === folderName);
+  assert(folder && folder.id, "folder listed with id");
+  const created = await anon.post("/api/v1/links", {
+    headers: apiAuth(apiToken),
+    json: {
+      url: "https://example.com/api-folder",
+      folder: folderName,
+      keyRule: "xx-####",
+      title: "API Folder Rule Link",
+    },
+  });
+  eq(created.status, 201);
+  const link = await json(created);
+  assert(/^[a-z2-9]{2}-[2-9]{4}$/.test(link.key), `keyRule override applied: ${link.key}`);
+  eq(link.folderId, folder.id);
+  eq(link.folder, folderName);
+  const badFolder = await anon.post("/api/v1/links", {
+    headers: apiAuth(apiToken),
+    json: { url: "https://example.com/x", folder: "no-such-folder" },
+  });
+  eq(badFolder.status, 422);
+  const badFolderBody = await json(badFolder);
+  assert(badFolderBody.error.errors.some((e) => e.includes("Folder not found")), "unknown folder error");
+  const badRule = await anon.post("/api/v1/links", {
+    headers: apiAuth(apiToken),
+    json: { url: "https://example.com/y", keyRule: "12-4" },
+  });
+  eq(badRule.status, 422);
+  const patch = await anon.patch(`/api/v1/links/${link.id}`, {
+    headers: apiAuth(apiToken),
+    json: { folder: null },
+  });
+  eq(patch.status, 200);
+  const patched = await json(patch);
+  eq(patched.folderId, null);
+  eq(patched.folder, null);
+  await anon.del(`/api/v1/links/${link.id}`, { headers: apiAuth(apiToken) });
+  await ada.post(`/${ws}/folders/${folder.id}/delete`, { headers: HX });
+});
+
 await test("PATCH updates title and tags", async () => {
   const res = await anon.patch(`/api/v1/links/${mainLink.id}`, {
     headers: apiAuth(apiToken),

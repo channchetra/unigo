@@ -404,6 +404,8 @@ pub struct LinkDraft {
     pub folder_id: Option<String>,
     pub tag_ids: Vec<String>,
     pub new_tags: Vec<String>,
+    /// Optional API-only key rule override used when `key` is omitted on create.
+    pub key_rule: Option<String>,
 }
 
 fn clean(v: &str) -> Option<String> {
@@ -538,6 +540,7 @@ fn parse_builder_form(form: &FormData, mode: &str, existing: Option<&Link>) -> (
         folder_id: clean(&form.str("folder_id")),
         tag_ids: tag_ids.clone(),
         new_tags: new_tags.clone(),
+        key_rule: None,
     };
     let values = BuilderValues {
         id: existing.map(|l| l.id.clone()),
@@ -741,9 +744,14 @@ fn validate_and_save(
         },
         None => {
             if is_create {
-                // Generate a unique key following the workspace's random key rule.
-                let rule = crate::db::workspace_key_rule(&state.db, &ws.id);
-                key = generate_unique_key(state, &domain, rule.as_deref());
+                // Generate a unique key following the request override or the workspace's random key rule.
+                let workspace_rule = if draft.key_rule.is_none() {
+                    crate::db::workspace_key_rule(&state.db, &ws.id)
+                } else {
+                    None
+                };
+                let rule = draft.key_rule.as_deref().or(workspace_rule.as_deref());
+                key = generate_unique_key(state, &domain, rule);
             } else {
                 key = existing.map(|l| l.key.clone()).unwrap_or_default();
             }

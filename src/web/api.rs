@@ -18,7 +18,7 @@ use super::common::*;
 use super::domains::{valid_domain_name, workspace_domains_full};
 use super::links::{
     create_link, get_link_by_id, invalidate_link_cache, link_event_payload, load_tags_for_link,
-    query_links, update_link, LinkDraft, LinkFilters, PasswordChange, PER_PAGE,
+    query_links, update_link, workspace_folders, LinkDraft, LinkFilters, PasswordChange, PER_PAGE,
 };
 use super::SharedState;
 
@@ -169,6 +169,20 @@ fn api_link_json(state: &SharedState, link: &Link) -> Value {
         .as_deref()
         .and_then(|g| serde_json::from_str(g).ok())
         .unwrap_or(Value::Null);
+    let folder: Option<String> = link.folder_id.as_deref().and_then(|fid| {
+        state
+            .db
+            .with(|c| {
+                c.query_row(
+                    "SELECT name FROM folders WHERE id = ?1 AND workspace_id = ?2",
+                    crate::dbapi::params![fid, link.workspace_id],
+                    |r| r.get(0),
+                )
+                .optional()
+            })
+            .ok()
+            .flatten()
+    });
     json!({
         "id": link.id,
         "domain": link.domain,
@@ -181,6 +195,7 @@ fn api_link_json(state: &SharedState, link: &Link) -> Value {
         "video": link.video,
         "tags": tags,
         "folderId": link.folder_id,
+        "folder": folder,
         "archived": link.archived,
         "expiresAt": link.expires_at,
         "expiredUrl": link.expired_url,
@@ -254,6 +269,7 @@ fn draft_from_link(state: &SharedState, link: &Link) -> LinkDraft {
         folder_id: link.folder_id.clone(),
         tag_ids,
         new_tags: Vec::new(),
+        key_rule: None,
     }
 }
 
@@ -298,6 +314,8 @@ fn parse_timestamp_value(v: &Value) -> Result<Option<i64>, String> {
 }
 
 fn apply_json_to_draft(
+    state: &SharedState,
+    ws_id: &str,
     draft: &mut LinkDraft,
     obj: &Map<String, Value>,
 ) -> Result<(), Vec<String>> {
@@ -344,6 +362,47 @@ fn apply_json_to_draft(
     }
     if let Some(v) = opt_str_field(obj, "folderId") {
         draft.folder_id = v.filter(|s| !s.trim().is_empty());
+    } else if let Some(v) = obj.get("folder") {
+        match v {
+            Value::Null => draft.folder_id = None,
+            Value::String(name) if name.trim().is_empty() => draft.folder_id = None,
+            Value::String(name) => {
+                let resolved: Option<String> = state
+                    .db
+                    .with(|c| {
+                        c.query_row(
+                            "SELECT id FROM folders WHERE workspace_id = ?1 AND name = ?2 COLLATE NOCASE",
+                            crate::dbapi::params![ws_id, name.trim()],
+                            |r| r.get(0),
+                        )
+                        .optional()
+                    })
+                    .ok()
+                    .flatten();
+                match resolved {
+                    Some(id) => draft.folder_id = Some(id),
+                    None => errors.push(format!("Folder not found: {}.", name.trim())),
+                }
+            }
+            _ => errors.push("folder must be a folder name or null".into()),
+        }
+    }
+    if let Some(v) = obj.get("keyRule").or_else(|| obj.get("key_rule")) {
+        draft.key_rule = match v {
+            Value::Null => None,
+            Value::String(s) if s.trim().is_empty() => None,
+            Value::String(s) => match crate::util::validate_key_rule(s) {
+                Ok(rule) => Some(rule),
+                Err(e) => {
+                    errors.push(format!("keyRule: {e}"));
+                    None
+                }
+            },
+            _ => {
+                errors.push("keyRule must be a string or null".into());
+                None
+            }
+        };
     }
     for key in ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"] {
         if let Some(v) = opt_str_field(obj, key) {
@@ -494,7 +553,7 @@ pub async fn v1_create_link(
         return api_error(StatusCode::BAD_REQUEST, "invalid_body", "Request body must be a JSON object.", None);
     };
     let mut draft = LinkDraft::default();
-    if let Err(errors) = apply_json_to_draft(&mut draft, obj) {
+    if let Err(errors) = apply_json_to_draft(&state, &auth.workspace.id, &mut draft, obj) {
         return api_error(StatusCode::UNPROCESSABLE_ENTITY, "unprocessable_entity", "Invalid link data.", Some(errors));
     }
     if draft.url.trim().is_empty() {
@@ -557,7 +616,7 @@ pub async fn v1_update_link(
         return api_error(StatusCode::BAD_REQUEST, "invalid_body", "Request body must be a JSON object.", None);
     };
     let mut draft = draft_from_link(&state, &existing);
-    if let Err(errors) = apply_json_to_draft(&mut draft, obj) {
+    if let Err(errors) = apply_json_to_draft(&state, &auth.workspace.id, &mut draft, obj) {
         return api_error(StatusCode::UNPROCESSABLE_ENTITY, "unprocessable_entity", "Invalid link data.", Some(errors));
     }
     match update_link(&state, &auth.workspace, &existing, draft) {
@@ -602,6 +661,33 @@ pub async fn v1_delete_link(
     invalidate_link_cache(&state, &existing.domain, &existing.key).await;
     crate::services::webhooks::spawn_dispatch(&state, &auth.workspace.id, "link.deleted", payload);
     json_response(StatusCode::OK, json!({ "deleted": true, "id": id }))
+}
+
+// REST v1: folders
+
+pub async fn v1_list_folders(State(state): State<SharedState>, headers: HeaderMap) -> Response {
+    let auth = match authenticate(&state, &headers) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_scope(&auth, "links.read") {
+        return r;
+    }
+    let folders = workspace_folders(&state.db, &auth.workspace.id);
+    let items: Vec<Value> = folders
+        .iter()
+        .map(|f| {
+            json!({
+                "id": f.id,
+                "name": f.name,
+                "description": f.description,
+                "linkCount": f.link_count,
+                "createdAt": f.created_at,
+                "updatedAt": f.updated_at,
+            })
+        })
+        .collect();
+    json_response(StatusCode::OK, Value::Array(items))
 }
 
 // ───────────────────────────── REST v1: domains ─────────────────────────────
