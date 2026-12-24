@@ -110,6 +110,10 @@ Bearer token authentication (`Authorization: Bearer unigo_…`), scoped per key:
 | POST | `/api/v1/domains` | `domains.write` | Add a custom domain (returns DNS records) |
 | GET | `/api/v1/analytics` | `analytics.read` | Clicks, unique visitors, QR scans, conversions, timeseries & breakdowns |
 
+**What the REST API covers:** `/api/v1/links` supports list/filter/get/create/update/delete with every link-builder field (`url`, `domain`, `key`, `title`, `description`, `image`, `video`, `expiredUrl`, `ios`, `android`, `geo`, UTM fields, `ref`, `comments`, `folderId`, `tags` by name, `proxy`, `rewrite`, `trackConversion`, `doIndex`, `maxClicks`, `expiresAt`, `password`; `null` clears optional values), including workspace random-key rules when `key` is omitted. `/api/v1/domains` lists domains and adds them (returning DNS verification records); analytics read is available through `/api/v1/analytics`.
+
+**Not exposed via REST v1 (dashboard only for now):** domain verification, editing/renaming, setting primary and deleting domains; link archive/restore and duplicate; tag/folder/UTM template management; bulk CSV/Excel/Google Sheets import and CSV exports; event/customer row lists; webhooks, API-key creation/revocation, members/invites/groups, workspaces and account settings. Those stay session-protected on purpose (workspace API keys are scoped for link/domain/analytics automation).
+
 ```bash
 curl -X POST https://unigo.example.com/api/v1/links \
   -H "Authorization: Bearer unigo_…" \
