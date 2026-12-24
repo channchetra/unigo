@@ -3,7 +3,7 @@
 {% set action_url = "/" ~ ws.slug ~ "/links/" ~ values.id if is_edit else "/" ~ ws.slug ~ "/links" %}
 <div class="modal-backdrop">
   <div class="modal builder-modal" role="dialog" aria-modal="true" aria-label="{{ 'Edit link' if is_edit else 'Create a new link' }}">
-    <form class="builder-form" data-builder-form data-ws="{{ ws.slug }}" data-key-rule="{{ key_rule }}" data-scheme="{{ scheme }}" method="post" action="{{ action_url }}"
+    <form class="builder-form" data-builder-form data-ws="{{ ws.slug }}" data-key-rule="{{ key_rule }}" data-scheme="{{ scheme }}" data-splash-default="{{ '1' if splash_default else '0' }}" method="post" action="{{ action_url }}"
           hx-post="{{ action_url }}" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]">
       <div class="builder-head">
         <div class="builder-head-title">
@@ -76,12 +76,26 @@
                 <span class="flex items-center gap-2">{% if values.splash_mode == 'on' %}<span class="badge badge-blue">Always on</span>{% elif values.splash_mode == 'off' %}<span class="badge badge-gray">Off</span>{% elif splash_default %}<span class="badge badge-green">Workspace default: on</span>{% else %}<span class="badge badge-gray">Workspace default: off</span>{% endif %}{{ icons.icon("chevron-down", "chev") }}</span>
               </summary>
               <div class="opt-body">
-                <label class="label" for="lb-splash-mode">Splash screen for this link</label>
-                <select class="select sm" id="lb-splash-mode" name="splash_mode">
-                  <option value="inherit" {% if not values.splash_mode or values.splash_mode == 'inherit' %}selected{% endif %}>Use workspace default ({{ 'on' if splash_default else 'off' }})</option>
-                  <option value="on" {% if values.splash_mode == 'on' %}selected{% endif %}>Always show splash screen</option>
-                  <option value="off" {% if values.splash_mode == 'off' %}selected{% endif %}>Never show splash screen</option>
-                </select>
+                <div data-splash-control>
+                  <input type="hidden" name="splash_mode" value="{{ values.splash_mode or 'inherit' }}" data-splash-mode-input>
+                  <div class="flex items-center justify-between gap-3 flex-wrap">
+                    <label class="splash-toggle-row" style="margin-bottom:0">
+                      <span class="switch">
+                        <input type="checkbox" data-splash-switch {% if values.splash_mode == 'on' or (values.splash_mode != 'off' and splash_default) %}checked{% endif %}>
+                        <span class="track"></span>
+                      </span>
+                      <span class="checkbox-text">
+                        <strong>Show splash screen for this link</strong>
+                        <span class="splash-mode-state" data-splash-mode-state>
+                          {% if values.splash_mode == 'on' %}Always show splash screen (override)
+                          {% elif values.splash_mode == 'off' %}Never show splash screen (override)
+                          {% else %}Use workspace default ({{ 'on' if splash_default else 'off' }}){% endif %}
+                        </span>
+                      </span>
+                    </label>
+                    <button type="button" class="btn btn-ghost btn-xs" data-splash-reset {% if not values.splash_mode or values.splash_mode == 'inherit' %}hidden{% endif %}>Use workspace default</button>
+                  </div>
+                </div>
                 <p class="hint">The workspace splash design and global switch are managed in <a class="link" href="/{{ ws.slug }}/settings#splash">Settings → General → Splash screen</a>. Override it here for this link only.</p>
               </div>
             </details>

@@ -58,6 +58,9 @@ pub struct Config {
     pub link_cache_secs: u64,
     /// Close public registration (existing users & invites still work).
     pub disable_signups: bool,
+    /// When signups are closed, redirect `/` to `/login` (or the dashboard for
+    /// signed-in users) instead of showing the public marketing frontend.
+    pub disable_frontend: bool,
 }
 
 impl Config {
@@ -169,6 +172,7 @@ impl Config {
             .min(23);
         let auto_verify_domains = env_bool("UNIGO_AUTO_VERIFY_DOMAINS", false);
         let disable_signups = env_bool("UNIGO_DISABLE_SIGNUPS", false);
+        let disable_frontend = env_bool("UNIGO_DISABLE_FRONTEND", false);
         let base_url = env::var("UNIGO_BASE_URL")
             .ok()
             .filter(|s| !s.trim().is_empty())
@@ -212,6 +216,7 @@ impl Config {
             click_dedup_secs,
             link_cache_secs,
             disable_signups,
+            disable_frontend,
         }
     }
 }

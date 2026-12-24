@@ -630,6 +630,30 @@
     if (!form || form.dataset.builderReady) return;
     form.dataset.builderReady = '1';
     const scheme = form.getAttribute('data-scheme') || 'https';
+    const splashControl = form.querySelector('[data-splash-control]');
+    if (splashControl) {
+      const hidden = splashControl.querySelector('[data-splash-mode-input]');
+      const sw = splashControl.querySelector('[data-splash-switch]');
+      const stateLabel = splashControl.querySelector('[data-splash-mode-state]');
+      const resetBtn = splashControl.querySelector('[data-splash-reset]');
+      const defaultOn = form.getAttribute('data-splash-default') === '1';
+      const applySplashMode = (mode) => {
+        const m = mode === 'on' || mode === 'off' ? mode : 'inherit';
+        if (hidden) hidden.value = m;
+        if (sw) sw.checked = m === 'on' || (m === 'inherit' && defaultOn);
+        if (stateLabel) {
+          stateLabel.textContent = m === 'on'
+            ? 'Always show splash screen (override)'
+            : m === 'off'
+              ? 'Never show splash screen (override)'
+              : `Use workspace default (${defaultOn ? 'on' : 'off'})`;
+        }
+        if (resetBtn) resetBtn.hidden = m === 'inherit';
+      };
+      if (hidden) applySplashMode(hidden.value || 'inherit');
+      if (sw) sw.addEventListener('change', () => applySplashMode(sw.checked ? 'on' : 'off'));
+      if (resetBtn) resetBtn.addEventListener('click', () => applySplashMode('inherit'));
+    }
     const field = (name) => form.querySelector(`[name="${name}"]`);
     const urlEl = field('url');
     const domainEl = form.querySelector('[data-domain-select]') || field('domain');

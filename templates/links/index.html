@@ -38,8 +38,8 @@
     <input type="hidden" name="archived" value="{{ '1' if filters.archived else '0' }}">
   </div>
   <div class="toolbar-right">
-    <a class="filter-btn {% if not filters.archived %}active{% endif %}" href="/{{ ws.slug }}/links" title="Active links">{{ icons.icon("link") }} Links <span class="count">{{ active_count }}</span></a>
-    <a class="filter-btn {% if filters.archived %}active{% endif %}" href="/{{ ws.slug }}/links?archived=1" title="Archived links">{{ icons.icon("archive") }} Archived <span class="count">{{ archived_count }}</span></a>
+    <a class="filter-btn {% if not filters.archived %}active{% endif %}" href="/{{ ws.slug }}/links" title="{{ active_count|num }} active links">{{ icons.icon("link") }} Links <span class="count" title="{{ active_count|num }} links">{{ active_count|compact }}</span></a>
+    <a class="filter-btn {% if filters.archived %}active{% endif %}" href="/{{ ws.slug }}/links?archived=1" title="{{ archived_count|num }} archived links">{{ icons.icon("archive") }} Archived <span class="count" title="{{ archived_count|num }} links">{{ archived_count|compact }}</span></a>
     <div class="dropdown">
       <button type="button" class="btn btn-secondary btn-icon" data-menu-toggle aria-label="More link options">{{ icons.icon("dots") }}</button>
       <div class="menu">

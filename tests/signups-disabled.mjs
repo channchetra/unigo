@@ -16,6 +16,8 @@
  *   - A pending workspace invite lets the invited person create an account
  *     through the invite flow while signups are closed; expired/invalid/used
  *     invite paths do not open registration.
+ *   - With EXPECT_FRONTEND_DISABLED=1 (and UNIGO_DISABLE_FRONTEND=1), `/`
+ *     redirects anonymous visitors to `/login` and signed-in users to dashboard.
  */
 const BASE = (process.env.BASE_URL || "http://localhost:3000").replace(/\/$/, "");
 const S = (process.env.E2E_SUFFIX || Date.now().toString(36)).toLowerCase();
@@ -104,9 +106,15 @@ await test("first admin registration succeeds even with UNIGO_DISABLE_SIGNUPS=1"
 });
 
 await test("public sign-up is closed immediately after the first account exists", async () => {
-  const landing = await text(await anon.get("/"));
-  notIncludes(landing, 'href="/register"');
-  includes(landing, "Log in");
+  const landingRes = await anon.get("/");
+  if (process.env.EXPECT_FRONTEND_DISABLED === "1") {
+    eq(landingRes.status, 303);
+    eq(loc(landingRes), "/login", "frontend disabled redirects / to /login");
+  } else {
+    const landing = await text(landingRes);
+    notIncludes(landing, 'href="/register"');
+    includes(landing, "Log in");
+  }
   const reg = await anon.get("/register");
   eq(reg.status, 200);
   includes(await text(reg), "Signups are disabled");
@@ -120,6 +128,11 @@ await test("public sign-up is closed immediately after the first account exists"
 });
 
 await test("first admin can log out and log back in", async () => {
+  if (process.env.EXPECT_FRONTEND_DISABLED === "1") {
+    const home = await admin.get("/");
+    eq(home.status, 303);
+    eq(loc(home), `/${ws}/links`, "frontend disabled sends signed-in users to dashboard");
+  }
   const out = await admin.post("/logout");
   eq(out.status, 303);
   const c = new Client();

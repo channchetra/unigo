@@ -386,6 +386,8 @@ await test("landing page renders with embedded CSS/JS version params", async () 
   includes(html, "Supercharge every click");
   includes(html, "Latest updates");
   includes(html, "New in UniGo.");
+  includes(html, "Branded splash screens for every workspace");
+  includes(html, "Full-featured QR code designer");
   notIncludes(html, 'class="hero-pill');
   includes(html, "/assets/css/app.css?v=");
 });
@@ -739,6 +741,7 @@ await test("workspace splash screen settings, per-link overrides and maintenance
 
   const modal = await text(await ada.get(`/${ws}/links/new`));
   includes(modal, 'name="splash_mode"');
+  includes(modal, "data-splash-switch");
   includes(modal, "Use workspace default (off)");
   const form = new URLSearchParams();
   form.set("url", "https://example.com/splash-form");

@@ -78,6 +78,12 @@ pub async fn landing(
     // Even when UNIGO_DISABLE_SIGNUPS=1, an empty database still exposes
     // sign-up so the first administrator can bootstrap the instance.
     let signups_closed = state.config.disable_signups && users_exist(&state);
+    if state.config.disable_frontend && signups_closed {
+        if let Some(url) = dashboard_url.clone() {
+            return Ok(redirect_response(&url, None, Some(&headers)));
+        }
+        return Ok(redirect_response("/login", None, Some(&headers)));
+    }
     let extra = json!({
         "user": user,
         "dashboard_url": dashboard_url,

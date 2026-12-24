@@ -53,18 +53,21 @@
 
   <div class="settings-card" id="splash">
     <div class="flex items-start justify-between gap-3 flex-wrap">
-      <div>
+      <div class="grow min-w-0" style="flex:1 1 300px">
         <h2>{{ icons.icon("image") }} Splash screen</h2>
         <p class="desc">Show a branded interstitial page before redirecting visitors. Enable it globally for this workspace, then let each link inherit, force-on or disable it.</p>
       </div>
-      <span class="badge {{ 'badge-green' if splash.enabled else 'badge-gray' }}">{{ 'Enabled' if splash.enabled else 'Disabled' }}</span>
+      <span class="badge {{ 'badge-green' if splash.enabled else 'badge-gray' }}" style="flex-shrink:0">{{ 'Enabled' if splash.enabled else 'Disabled' }}</span>
     </div>
     <form class="mt-5" data-splash-form hx-post="/{{ ws.slug }}/settings/splash" hx-swap="none" hx-disabled-elt="find button[type=submit]" method="post" action="/{{ ws.slug }}/settings/splash">
       <fieldset class="splash-fieldset" {% if not is_manager %}disabled{% endif %}>
         <div class="splash-editor-grid">
           <div class="splash-editor-fields">
-            <label class="checkbox-row mb-4">
-              <input type="checkbox" name="splash_enabled" value="1" {% if splash.enabled %}checked{% endif %}>
+            <label class="splash-toggle-row">
+              <span class="switch">
+                <input type="checkbox" name="splash_enabled" value="1" {% if splash.enabled %}checked{% endif %}>
+                <span class="track"></span>
+              </span>
               <span class="checkbox-text"><strong>Enable splash screen globally</strong> - new and existing links inherit this unless overridden.</span>
             </label>
             <div class="field">

@@ -233,6 +233,7 @@ All images are built locally and pushed from a developer machine — there is no
 | `UNIGO_GOOGLE_SHEETS_BASE` | `https://docs.google.com` | Override only for a Sheets egress proxy/tests; sheet URLs stay restricted to `docs.google.com` |
 | `UNIGO_AUTO_VERIFY_DOMAINS` | `0` | Skip DNS TXT verification for added domains |
 | `UNIGO_DISABLE_SIGNUPS` | `0` | Close public registration: hides sign-up UI/links, blocks `POST /register`. First-run bootstrap: an empty instance still allows creating the first admin. Pending invite links still allow invited users to register; existing users log in normally |
+| `UNIGO_DISABLE_FRONTEND` | `0` | When signups are closed, `1` redirects `/` to `/login` (or dashboard when signed in) instead of showing the marketing site |
 | `UNIGO_CLICK_DEDUP_SECS` | `0` | Unique-click window in seconds (0 = count every click) |
 | `UNIGO_LINK_CACHE_SECS` | `300` | Link cache TTL (Valkey / in-process) |
 | `RUST_LOG` | `unigo=info` | Tracing filter |
