@@ -295,8 +295,10 @@ Random keys can follow a per-workspace rule stored in `workspaces.key_rule`
 | --- | --- | --- |
 | Length range | `4-12` | Random key with a length chosen uniformly from 4–12 |
 | Fixed length | `8` | Random key of exactly 8 characters |
-| Pattern | `xxxx-yyyy-zzzz-aaaa` | Four groups of 4 random characters separated by `-` |
-| Pattern with digits | `xxxx-####` | 4 random characters, `-`, 4 random digits (2–9) |
+| Pattern | `xxxx-yyyy-zzzz-aaaa` | Four groups of 4 full-random letter-or-digit characters separated by `-` |
+| Pattern with digits | `xxxx-####` | 4 full-random letter-or-digit characters, `-`, 4 random digits (2–9) |
+| Mixed blocks | `xx##-x##x` | 2 full-random, 2 digits, `-`, 1 full-random, 2 digits, 1 full-random |
+| Full random with `z` | `zzzz-zzzz` | Any letter (including `z`) is a full-random letter-or-digit placeholder |
 
 Grammar: in pattern mode every ASCII letter is a placeholder for a random
 lowercase alphanumeric character (unambiguous alphabet `23456789abcdefghijkmnpqrstuvwxyz`),

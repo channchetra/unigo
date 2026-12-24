@@ -167,12 +167,15 @@ builder randomize button, blank builder/API creation, and imports without a
 | empty | Default 7-character unambiguous random key |
 | `4-12` | Random length between 4 and 12 (inclusive) |
 | `8` | Exactly 8 characters |
-| `xxxx-yyyy-zzzz-aaaa` | Four groups of 4 random lowercase alphanumerics separated by `-` |
-| `xxxx-####` | 4 random alphanumerics, `-`, 4 random digits (2–9) |
+| `xxxx-yyyy-zzzz-aaaa` | Four groups of 4 full-random lowercase letter-or-digit characters separated by `-` |
+| `xxxx-####` | 4 full-random letter-or-digit characters, `-`, 4 random digits (2–9) |
+| `xx##-x##x` | Mixed blocks: 2 full-random, 2 digits, `-`, 1 full-random, 2 digits, 1 full-random |
+| `zzzz-zzzz` | Two groups of 4 full-random letter-or-digit characters (`z` is full-random) |
 
-Pattern rules: ASCII letters = random placeholder, `#` = digit placeholder,
-digits/`-`/`_` = literal. Numeric rules 1–64; patterns ≤ 120 chars with at least
-one placeholder and no leading literal `_`. See
+Pattern rules: any ASCII letter (`x`, `y`, `z`, ...) = full-random lowercase
+letter-or-digit placeholder, `#` = digit placeholder, digits/`-`/`_` = literal.
+Numeric rules 1–64; patterns ≤ 120 chars with at least one placeholder and no
+leading literal `_`. See
 [architecture.md § Random key rules](architecture.md#64-random-key-rules).
 
 ## Bulk import limits

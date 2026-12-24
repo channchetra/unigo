@@ -1175,6 +1175,10 @@ async fn builder_context(
     errors: Vec<String>,
 ) -> Value {
     let scheme = super::common::scheme(headers);
+    let key_rule = crate::db::workspace_key_rule(&state.db, &cx.ws.id).unwrap_or_default();
+    let key_rule_pattern = crate::util::parse_key_rule(&key_rule)
+        .map(|r| matches!(r, crate::util::KeyRule::Pattern(_)))
+        .unwrap_or(false);
     json!({
         "values": values,
         "errors": errors,
@@ -1184,7 +1188,8 @@ async fn builder_context(
         "utm_templates": workspace_utm_templates(&state.db, &cx.ws.id),
         "ws": cx.ws,
         "scheme": scheme,
-        "key_rule": crate::db::workspace_key_rule(&state.db, &cx.ws.id).unwrap_or_default(),
+        "key_rule": key_rule,
+        "key_rule_pattern": key_rule_pattern,
     })
 }
 

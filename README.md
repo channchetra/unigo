@@ -32,7 +32,7 @@ The UX/UI is modelled on [Dub](https://github.com/dubinc/dub) (`dub.link`), whil
 
 ### Short links
 - Create links on the default domain or any custom domain with custom backhalves (multi-segment keys like `docs/start` are supported) or generated keys following a configurable **random key rule**
-- **Random key rules** (Settings → General): length range like `4-12`, fixed length like `8`, or patterns like `xxxx-yyyy-zzzz-aaaa` / `xxxx-####` — applied to the builder shuffle button, blank builder/API creation, and imports without keys
+- **Random key rules** (Settings → General): length range like `4-12`, fixed length like `8`, or patterns like `xxxx-yyyy-zzzz-aaaa`, `zzzz-zzzz`, `xxxx-####` or mixed blocks like `xx##-x##x` (every letter, e.g. `x` or `z`, is full-random letter-or-digit; `#` is a random digit 2–9) — applied to the builder shuffle button, blank builder/API creation, and imports without keys
 - Rich link builder modal: destination autofill (title/description/OG image fetched from the page), tags, folders, comments, link preview & live QR preview
 - **UTM parameters** with reusable templates, plus **`ref`**
 - **Geo targeting** (country → destination) and **device targeting** (iOS / Android)

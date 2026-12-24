@@ -40,8 +40,8 @@
       </div>
       <div class="field">
         <label class="label" for="ws-key-rule">Random link key rule <span class="optional">· optional</span></label>
-        <input class="input mono" id="ws-key-rule" name="key_rule" value="{{ ws_form.key_rule if ws_form is defined else key_rule }}" placeholder="e.g. 4-12 or xxxx-yyyy-zzzz-aaaa" maxlength="120" autocomplete="off" spellcheck="false" {% if not is_manager %}disabled{% endif %}>
-        <p class="hint">Controls keys generated automatically (randomize button, link builder, API and imports without a key). Use a length range like <code class="font-mono">4-12</code>, a fixed length like <code class="font-mono">8</code>, or a pattern like <code class="font-mono">xxxx-yyyy-zzzz-aaaa</code> or <code class="font-mono">xxxx-####</code>. In patterns every letter is a random lowercase letter/number, <code class="font-mono">#</code> is a random digit, and digits, <code class="font-mono">-</code> and <code class="font-mono">_</code> are literal. Leave empty for 7-character keys.</p>
+        <input class="input mono" id="ws-key-rule" name="key_rule" value="{{ ws_form.key_rule if ws_form is defined else key_rule }}" placeholder="e.g. 4-12, xx##-x##x or zzzz-zzzz" maxlength="120" autocomplete="off" spellcheck="false" {% if not is_manager %}disabled{% endif %}>
+        <p class="hint">Controls keys generated automatically (randomize button, link builder, API and imports without a key). Use a length range like <code class="font-mono">4-12</code>, a fixed length like <code class="font-mono">8</code>, or a pattern. In patterns every letter (<code class="font-mono">x</code>, <code class="font-mono">z</code>, ...) is a full-random letter-or-digit, <code class="font-mono">#</code> is a random digit (2-9), and digits, <code class="font-mono">-</code> and <code class="font-mono">_</code> are literal. Mix them freely per block, e.g. <code class="font-mono">xx##-x##x</code>, <code class="font-mono">xxxx-####</code>, <code class="font-mono">zzzz-zzzz</code>. Leave empty for 7-character keys.</p>
       </div>
       {% if is_manager %}
       <div class="form-actions">

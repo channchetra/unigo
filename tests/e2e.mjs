@@ -1481,6 +1481,40 @@ await test("random key rules configure generated keys for builder, random-key AP
   assert(impLink, "import link created");
   assert(/^[a-z2-9]{4}(-[a-z2-9]{4}){3}$/.test(impLink.key), `import pattern key: ${impLink.key}`);
 
+  // Mixed digit/character blocks: xx##-x##x and full-random zzzz-zzzz
+  const rMixed = await setRule("xx##-x##x");
+  eq(rMixed.status, 303);
+  const mixedModal = await text(await ada.get(`/${ws}/links/new`));
+  includes(mixedModal, 'data-key-rule="xx##-x##x"');
+  includes(mixedModal, "letters = full-random letter/digit");
+  const mixedRegex = /^[a-z2-9]{2}[2-9]{2}-[a-z2-9][2-9]{2}[a-z2-9]$/;
+  for (let i = 0; i < 4; i++) {
+    const gen = await json(await ada.get(`/${ws}/links/random-key`));
+    assert(mixedRegex.test(gen.key), `mixed pattern key format: ${gen.key}`);
+  }
+  const mixedForm = new URLSearchParams();
+  mixedForm.set("url", "https://example.com/rule-mixed");
+  mixedForm.set("domain", "localhost:3000");
+  mixedForm.set("key", "");
+  mixedForm.set("title", "Rule Mixed Link");
+  const mixedBuilt = await ada.post(`/${ws}/links`, { form: mixedForm, headers: HX });
+  eq(mixedBuilt.status, 200);
+  const mixedList = await json(await anon.get("/api/v1/links?search=Rule Mixed Link", { headers: apiAuth(apiToken) }));
+  const mixedLink = mixedList.find((l) => l.title === "Rule Mixed Link");
+  assert(mixedLink, "mixed rule builder link created");
+  assert(mixedRegex.test(mixedLink.key), `mixed builder key: ${mixedLink.key}`);
+  const mixedApi = await anon.post("/api/v1/links", {
+    headers: apiAuth(apiToken),
+    json: { url: "https://example.com/rule-mixed-api", title: "Rule Mixed API Link" },
+  });
+  eq(mixedApi.status, 201);
+  const mixedApiLink = await json(mixedApi);
+  assert(mixedRegex.test(mixedApiLink.key), `mixed API key: ${mixedApiLink.key}`);
+  const rZ = await setRule("zzzz-zzzz");
+  eq(rZ.status, 303);
+  const zGen = await json(await ada.get(`/${ws}/links/random-key`));
+  assert(/^[a-z2-9]{4}-[a-z2-9]{4}$/.test(zGen.key), `z pattern key format: ${zGen.key}`);
+
   // Reset rule -> default 7-character keys
   const r3 = await setRule("");
   eq(r3.status, 303);

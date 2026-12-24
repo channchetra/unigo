@@ -180,10 +180,10 @@ pub const MAX_RANDOM_KEY_LEN: usize = 64;
 /// Accepted forms:
 /// - `min-max`, e.g. `4-12`: random length between min and max (inclusive)
 /// - `n`, e.g. `8`: exact random length
-/// - a pattern, e.g. `xxxx-yyyy-zzzz-aaaa` or `xxxx-####`:
-///   every ASCII letter is a placeholder for a random lowercase
-///   letter/digit, `#` is a placeholder for a random digit, and digits,
-///   `-` and `_` are literal characters.
+/// - a pattern, e.g. `xxxx-yyyy-zzzz-aaaa`, `zzzz-zzzz` or `xx##-x##x`:
+///   every ASCII letter (including `z`) is a full-random placeholder for a
+///   lowercase letter or digit, `#` is a placeholder for a random digit, and
+///   digits, `-` and `_` are literal characters.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyRule {
     Range { min: usize, max: usize },
@@ -571,6 +571,8 @@ mod tests {
             KeyRule::Pattern(_)
         ));
         assert!(parse_key_rule("xxxx-####").is_ok());
+        assert!(parse_key_rule("zzzz-zzzz").is_ok());
+        assert!(parse_key_rule("xx##-x##x").is_ok(), "mixed random/digit blocks");
         assert!(parse_key_rule("12-4").is_err(), "min > max");
         assert!(parse_key_rule("0-5").is_err(), "zero min");
         assert!(parse_key_rule("1-99").is_err(), "too long");
@@ -607,6 +609,33 @@ mod tests {
             assert_eq!(p[0].len(), 4);
             assert_eq!(p[1].len(), 4);
             assert!(p[1].bytes().all(|b| (b'2'..=b'9').contains(&b)), "digits: {k}");
+
+            // Mixed placeholder blocks: letters are full random (letter or digit), # is digit-only.
+            let k = generate_key_with_rule(Some("xx##-x##x"));
+            let p: Vec<&str> = k.split('-').collect();
+            assert_eq!(p.len(), 2, "mixed pattern groups: {k}");
+            assert_eq!(p[0].len(), 4, "mixed pattern first block: {k}");
+            assert_eq!(p[1].len(), 4, "mixed pattern last block: {k}");
+            assert!(p[0].bytes().all(|b| ALPHABET_UNAMBIG.contains(&b)), "mixed alphabet: {k}");
+            assert!(p[1].bytes().all(|b| ALPHABET_UNAMBIG.contains(&b)), "mixed alphabet: {k}");
+            assert!(
+                p[0][2..].bytes().all(|b| (b'2'..=b'9').contains(&b)),
+                "mixed pattern digits block 1: {k}"
+            );
+            assert!(
+                p[1][1..3].bytes().all(|b| (b'2'..=b'9').contains(&b)),
+                "mixed pattern digits block 2: {k}"
+            );
+
+            // `z` is a full-random placeholder like any other letter.
+            let k = generate_key_with_rule(Some("zzzz-zzzz"));
+            let p: Vec<&str> = k.split('-').collect();
+            assert_eq!(p.len(), 2, "z pattern groups: {k}");
+            assert!(p.iter().all(|part| part.len() == 4), "z pattern length: {k}");
+            assert!(
+                k.bytes().all(|b| ALPHABET_UNAMBIG.contains(&b) || b == b'-'),
+                "z pattern alphabet: {k}"
+            );
 
             let k = generate_key_with_rule(None);
             assert_eq!(k.len(), 7);

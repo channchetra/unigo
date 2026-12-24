@@ -43,7 +43,7 @@
               </div>
               <button type="button" class="btn btn-secondary btn-icon" style="height:38px;width:38px" data-random-key title="Generate a random key" aria-label="Generate a random key">{{ icons.icon("shuffle") }}</button>
             </div>
-            <p class="hint">Letters, numbers, dashes and slashes are allowed. {% if key_rule %}Random keys follow the workspace rule <code class="font-mono">{{ key_rule }}</code>.{% else %}Random keys default to 7 characters.{% endif %} <a class="link" href="/{{ ws.slug }}/settings">Change rule</a></p>
+            <p class="hint">Letters, numbers, dashes and slashes are allowed. {% if key_rule %}Random keys follow the workspace rule {% if key_rule_pattern %}<code class="font-mono">{{ key_rule }}</code> (letters = full-random letter/digit, <code class="font-mono">#</code> = digit){% else %}<code class="font-mono">{{ key_rule }}</code>{% endif %}.{% else %}Random keys default to 7 characters.{% endif %} <a class="link" href="/{{ ws.slug }}/settings">Change rule</a></p>
           </div>
 
           <div>
