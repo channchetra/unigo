@@ -2,7 +2,7 @@
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::models::{Token, Webhook, WebhookDelivery};
 use crate::services::webhooks::{is_valid_trigger, webhook_from_row, WEBHOOK_TRIGGERS};
@@ -13,23 +13,55 @@ use super::SharedState;
 
 // ───────────────────────────── general ─────────────────────────────
 
+fn meta_i64(state: &SharedState, key: &str) -> Option<i64> {
+    state.db.meta_get(key).and_then(|v| v.parse::<i64>().ok())
+}
+
+fn general_context(state: &SharedState, headers: &HeaderMap, cx: &WsCtx) -> Value {
+    let geoip_loaded = state.geoip.read().is_some();
+    let geoip_summary = state
+        .geoip
+        .read()
+        .as_ref()
+        .map(|g| g.to_string())
+        .unwrap_or_default();
+    let backup_configured = crate::services::backup::is_configured(&state.config);
+    json!({
+        "active_nav": "settings_general",
+        "is_manager": cx.role.can_manage(),
+        "is_owner": cx.role.is_owner(),
+        "app_url": app_url(state, &headers),
+        "kv": state.kv.status(),
+        "member_since": cx.ws.created_at,
+        "key_rule": crate::db::workspace_key_rule(&state.db, &cx.ws.id).unwrap_or_default(),
+        "db_mode": state.db.mode(),
+        "geoip_loaded": geoip_loaded,
+        "geoip_summary": geoip_summary,
+        "geoip_updated_at": meta_i64(state, "geoip_updated_at"),
+        "geoip_last_error": state.db.meta_get("geoip_last_error").unwrap_or_default(),
+        "geoip_auto_update": state.config.geoip_auto_update,
+        "geoip_update_hour_utc": state.config.geoip_update_hour_utc,
+        "backup_configured": backup_configured,
+        "backup_bucket": state.config.s3_bucket.clone().unwrap_or_default(),
+        "backup_prefix": state.config.s3_prefix,
+        "backup_auto": state.config.backup_auto && backup_configured,
+        "backup_hour_utc": state.config.backup_hour_utc,
+        "backup_last_at": meta_i64(state, "backup_last_at"),
+        "backup_last_attempt_at": meta_i64(state, "backup_last_attempt_at"),
+        "backup_last_size": meta_i64(state, "backup_last_size"),
+        "backup_last_key": state.db.meta_get("backup_last_key").unwrap_or_default(),
+        "backup_last_error": state.db.meta_get("backup_last_error").unwrap_or_default(),
+        "splash": crate::db::workspace_splash(&state.db, &cx.ws.id),
+    })
+}
+
 pub async fn general_page(
     State(state): State<SharedState>,
     headers: HeaderMap,
     Path(slug): Path<String>,
 ) -> AppResult<Response> {
     let cx = require_ws(&state, &headers, &slug, &format!("/{slug}/settings"))?;
-    let extra = json!({
-        "active_nav": "settings_general",
-        "is_manager": cx.role.can_manage(),
-        "is_owner": cx.role.is_owner(),
-        "app_url": app_url(&state, &headers),
-        "kv": state.kv.status(),
-        "member_since": cx.ws.created_at,
-        "key_rule": crate::db::workspace_key_rule(&state.db, &cx.ws.id).unwrap_or_default(),
-        "db_mode": state.db.mode(),
-        "geoip_loaded": state.geoip.is_some(),
-    });
+    let extra = general_context(&state, &headers, &cx);
     render_app(&state, &headers, &cx, "workspaceSettings", "General", "settings/general.html", extra)
 }
 
@@ -101,22 +133,9 @@ pub async fn general_update(
     };
     if !errors.is_empty() {
         // Re-render the page with errors and the values the user typed.
-        let mut extra = json!({
-            "active_nav": "settings_general",
-            "is_manager": cx.role.can_manage(),
-            "is_owner": cx.role.is_owner(),
-            "app_url": app_url(&state, &headers),
-            "kv": state.kv.status(),
-            "member_since": cx.ws.created_at,
-            "errors": errors,
-            "form_name": name,
-            "form_slug": new_slug_raw,
-            "form_logo": logo_url.clone().unwrap_or_default(),
-            "key_rule": key_rule_raw,
-            "db_mode": state.db.mode(),
-            "geoip_loaded": state.geoip.is_some(),
-        });
+        let mut extra = general_context(&state, &headers, &cx);
         if let Some(obj) = extra.as_object_mut() {
+            obj.insert("errors".into(), json!(errors));
             obj.insert("ws_form".into(), json!({
                 "name": name,
                 "slug": new_slug_raw,
@@ -137,6 +156,193 @@ pub async fn general_update(
         Ok(hx_redirect(&headers, &dest, Some(("success", "Workspace updated."))))
     } else {
         Ok(redirect_response(&dest, Some(("success", "Workspace updated.")), Some(&headers)))
+    }
+}
+
+pub async fn splash_update(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+    Path(slug): Path<String>,
+    form: FormData,
+) -> AppResult<Response> {
+    let cx = require_ws(&state, &headers, &slug, &format!("/{slug}/settings"))?;
+    require_manager(&cx)?;
+    let mut errors: Vec<String> = Vec::new();
+    let mut splash = crate::models::WorkspaceSplash::default();
+    splash.enabled = form.bool("splash_enabled");
+
+    let title = form.str("splash_title").trim().to_string();
+    if title.chars().count() > 80 {
+        errors.push("Splash title must be 80 characters or fewer.".into());
+    }
+    splash.title = if title.is_empty() {
+        crate::models::SPLASH_DEFAULT_TITLE.to_string()
+    } else {
+        title
+    };
+
+    let subtitle = form.str("splash_subtitle").trim().to_string();
+    if subtitle.chars().count() > 300 {
+        errors.push("Splash subtitle must be 300 characters or fewer.".into());
+    }
+    splash.subtitle = if subtitle.is_empty() {
+        crate::models::SPLASH_DEFAULT_SUBTITLE.to_string()
+    } else {
+        subtitle
+    };
+
+    let button = form.str("splash_button_text").trim().to_string();
+    if button.chars().count() > 40 {
+        errors.push("Splash button text must be 40 characters or fewer.".into());
+    }
+    splash.button_text = if button.is_empty() {
+        crate::models::SPLASH_DEFAULT_BUTTON.to_string()
+    } else {
+        button
+    };
+
+    let countdown_raw = form.str("splash_countdown");
+    match countdown_raw.trim().parse::<i64>() {
+        Ok(n) if (1..=30).contains(&n) => splash.countdown = n,
+        _ => {
+            splash.countdown = 4;
+            errors.push("Countdown must be a whole number between 1 and 30 seconds.".into());
+        }
+    }
+
+    let bg = form.str("splash_bg_color").trim().to_string();
+    if valid_hex_color(&bg) {
+        splash.bg_color = bg;
+    } else {
+        errors.push("Background color must be a hex color like #0b3a53.".into());
+    }
+    let accent = form.str("splash_accent_color").trim().to_string();
+    if valid_hex_color(&accent) {
+        splash.accent_color = accent;
+    } else {
+        errors.push("Accent color must be a hex color like #f5c518.".into());
+    }
+
+    let parse_opt_url = |raw: String, label: &str, errors: &mut Vec<String>| -> Option<String> {
+        let raw = raw.trim();
+        if raw.is_empty() {
+            return None;
+        }
+        match normalize_url(raw) {
+            Ok(u) => Some(u),
+            Err(e) => {
+                errors.push(format!("{label}: {e}"));
+                None
+            }
+        }
+    };
+    splash.logo_url = parse_opt_url(
+        form.str("splash_logo_url"),
+        "Splash logo URL",
+        &mut errors,
+    );
+    splash.right_logo_url = parse_opt_url(
+        form.str("splash_right_logo_url"),
+        "Right logo URL",
+        &mut errors,
+    );
+    splash.bg_image_url = parse_opt_url(
+        form.str("splash_bg_image_url"),
+        "Splash background image URL",
+        &mut errors,
+    );
+
+    if !errors.is_empty() {
+        let mut extra = general_context(&state, &headers, &cx);
+        if let Some(obj) = extra.as_object_mut() {
+            obj.insert("errors".into(), json!(errors));
+            obj.insert("splash".into(), json!(splash));
+        }
+        return render_app(&state, &headers, &cx, "workspaceSettings", "General", "settings/general.html", extra);
+    }
+
+    state.db.with(|c| {
+        c.execute(
+            "UPDATE workspaces SET splash_enabled = ?1, splash_title = ?2, splash_subtitle = ?3,
+                splash_button_text = ?4, splash_countdown = ?5, splash_bg_color = ?6,
+                splash_accent_color = ?7, splash_logo_url = ?8, splash_right_logo_url = ?9,
+                splash_bg_image_url = ?10, updated_at = ?11 WHERE id = ?12",
+            crate::dbapi::params![
+                splash.enabled as i64,
+                splash.title,
+                splash.subtitle,
+                splash.button_text,
+                splash.countdown,
+                splash.bg_color,
+                splash.accent_color,
+                splash.logo_url,
+                splash.right_logo_url,
+                splash.bg_image_url,
+                now_ms(),
+                cx.ws.id
+            ],
+        )
+    })?;
+    let msg = "Splash screen settings saved.";
+    if headers.contains_key("hx-request") {
+        Ok(hx_refresh(&headers, "success", msg))
+    } else {
+        Ok(redirect_response(&format!("/{slug}/settings"), Some(("success", msg)), Some(&headers)))
+    }
+}
+
+pub async fn geoip_update(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+    Path(slug): Path<String>,
+) -> AppResult<Response> {
+    let cx = require_ws(&state, &headers, &slug, &format!("/{slug}/settings"))?;
+    require_manager(&cx)?;
+    let result = crate::services::maintenance::update_geoip(&state).await;
+    let (kind, msg) = match result {
+        Ok(stats) => (
+            "success",
+            format!(
+                "GeoIP updated: {} countries, {} IPv4 + {} IPv6 prefixes.",
+                stats.countries, stats.ipv4_prefixes, stats.ipv6_prefixes
+            ),
+        ),
+        Err(e) => ("error", format!("GeoIP update failed: {e}")),
+    };
+    if headers.contains_key("hx-request") {
+        Ok(hx_refresh(&headers, kind, &msg))
+    } else {
+        Ok(redirect_response(
+            &format!("/{slug}/settings"),
+            Some((kind, &msg)),
+            Some(&headers),
+        ))
+    }
+}
+
+pub async fn backup_run(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+    Path(slug): Path<String>,
+) -> AppResult<Response> {
+    let cx = require_ws(&state, &headers, &slug, &format!("/{slug}/settings"))?;
+    require_manager(&cx)?;
+    let result = crate::services::backup::run_backup(&state).await;
+    let (kind, msg) = match result {
+        Ok(info) => (
+            "success",
+            format!("Database backup uploaded: {} ({} bytes).", info.key, info.size),
+        ),
+        Err(e) => ("error", format!("Backup failed: {e}")),
+    };
+    if headers.contains_key("hx-request") {
+        Ok(hx_refresh(&headers, kind, &msg))
+    } else {
+        Ok(redirect_response(
+            &format!("/{slug}/settings"),
+            Some((kind, &msg)),
+            Some(&headers),
+        ))
     }
 }
 

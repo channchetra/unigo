@@ -285,6 +285,21 @@ pub fn build_from_ipverse_dir(country_dir: &Path, out_file: &Path) -> Result<Bui
         ));
     }
 
+    finish_build(v4, v6, countries, out_file)
+}
+
+fn finish_build(
+    mut v4: Vec<Block4>,
+    mut v6: Vec<Block6>,
+    countries: usize,
+    out_file: &Path,
+) -> Result<BuildStats, String> {
+    if v4.is_empty() && v6.is_empty() {
+        return Err("no ipverse prefixes found in GeoIP dataset".into());
+    }
+    if v4.len() > MAX_PREFIXES || v6.len() > MAX_PREFIXES {
+        return Err("too many prefixes in dataset".into());
+    }
     let mut overlaps_trimmed = 0usize;
     v4.sort_unstable_by_key(|b| (b.start, b.end));
     let mut clean4: Vec<Block4> = Vec::with_capacity(v4.len());
@@ -336,7 +351,7 @@ pub fn build_from_ipverse_dir(country_dir: &Path, out_file: &Path) -> Result<Bui
         fs::create_dir_all(parent)
             .map_err(|e| format!("could not create {}: {e}", parent.display()))?;
     }
-    let tmp = out_file.with_extension("tmp");
+    let tmp = out_file.with_extension(format!("tmp-{}", crate::util::random_token(4)));
     fs::write(&tmp, &out).map_err(|e| format!("could not write {}: {e}", tmp.display()))?;
     fs::rename(&tmp, out_file)
         .map_err(|e| format!("could not move index to {}: {e}", out_file.display()))?;
@@ -350,21 +365,130 @@ pub fn build_from_ipverse_dir(country_dir: &Path, out_file: &Path) -> Result<Bui
     })
 }
 
+/// Download ipverse `geo-ip-blocks` archive and compile it into [out_file].
+pub async fn fetch_and_build_ipverse(
+    client: &reqwest::Client,
+    source_url: &str,
+    out_file: &Path,
+) -> Result<BuildStats, String> {
+    let resp = client
+        .get(source_url)
+        .timeout(std::time::Duration::from_secs(120))
+        .header("User-Agent", "UniGo/1.0 geoip-updater")
+        .send()
+        .await
+        .map_err(|e| format!("GeoIP download failed: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("GeoIP source returned HTTP {}", resp.status()));
+    }
+    let bytes = resp
+        .bytes()
+        .await
+        .map_err(|e| format!("GeoIP download failed: {e}"))?;
+    if bytes.len() > 256 * 1024 * 1024 {
+        return Err("GeoIP archive is unexpectedly large".into());
+    }
+    build_from_ipverse_zip(&bytes, out_file)
+}
+
+/// Compile an ipverse GitHub zip archive in memory into the compact index.
+pub fn build_from_ipverse_zip(bytes: &[u8], out_file: &Path) -> Result<BuildStats, String> {
+    let cursor = std::io::Cursor::new(bytes);
+    let mut archive =
+        zip::ZipArchive::new(cursor).map_err(|e| format!("invalid GeoIP zip archive: {e}"))?;
+    let mut v4: Vec<Block4> = Vec::new();
+    let mut v6: Vec<Block6> = Vec::new();
+    let mut countries = std::collections::HashSet::new();
+
+    for i in 0..archive.len() {
+        let mut file = archive
+            .by_index(i)
+            .map_err(|e| format!("could not read GeoIP archive member: {e}"))?;
+        if file.is_dir() {
+            continue;
+        }
+        let member_name = file
+            .name()
+            .map(|n| n.to_string())
+            .unwrap_or_default();
+        let name_lower = member_name.replace('\\', "/").to_ascii_lowercase();
+        if !name_lower.contains("/country/") {
+            continue;
+        }
+        let is_v4 = name_lower.ends_with("-ipv4.txt");
+        let is_v6 = name_lower.ends_with("-ipv6.txt");
+        if !is_v4 && !is_v6 {
+            continue;
+        }
+        let parts: Vec<&str> = name_lower.split('/').collect();
+        if parts.len() < 2 {
+            continue;
+        }
+        let file_name = parts[parts.len() - 1];
+        if file_name.len() < 2 {
+            continue;
+        }
+        let cc_bytes = &file_name.as_bytes()[..2];
+        if !cc_bytes.iter().all(|b| b.is_ascii_lowercase()) {
+            continue;
+        }
+        let cc = [cc_bytes[0], cc_bytes[1]];
+        let parent_cc = parts[parts.len() - 2];
+        if parent_cc.len() != 2 || parent_cc.as_bytes() != cc_bytes {
+            continue;
+        }
+        let mut content = String::new();
+        use std::io::Read;
+        file.read_to_string(&mut content)
+            .map_err(|e| format!("could not read {member_name} from GeoIP archive: {e}"))?;
+        let file_name = parts[parts.len() - 1];
+        let mut found = false;
+        for line in content.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            if is_v4 {
+                let (start, end) = parse_ipv4_cidr(line)
+                    .map_err(|e| format!("GeoIP archive {file_name}: {e}"))?;
+                v4.push(Block4 { start, end, cc });
+            } else {
+                let (start, end) = parse_ipv6_cidr(line)
+                    .map_err(|e| format!("GeoIP archive {file_name}: {e}"))?;
+                v6.push(Block6 { start, end, cc });
+            }
+            found = true;
+        }
+        if found {
+            countries.insert(cc);
+        }
+        if v4.len() > MAX_PREFIXES || v6.len() > MAX_PREFIXES {
+            return Err("too many prefixes in dataset".into());
+        }
+    }
+    finish_build(v4, v6, countries.len(), out_file)
+}
+
+/// Path where runtime GeoIP updates are stored (inside the persistent data dir).
+pub fn runtime_dataset_path(data_dir: &Path) -> PathBuf {
+    data_dir.join("geoip").join("ipverse.bin")
+}
+
 /// Resolve the GeoIP dataset path. Order:
-/// 1. explicit `UNIGO_GEOIP_FILE` (configured);
-/// 2. `/usr/share/unigo/geoip/ipverse.bin` (Docker image location);
-/// 3. `<data_dir>/geoip/ipverse.bin` (local development / custom installs).
+/// 1. `<data_dir>/geoip/ipverse.bin` (persisted runtime updates);
+/// 2. explicit `UNIGO_GEOIP_FILE` (configured);
+/// 3. `/usr/share/unigo/geoip/ipverse.bin` (Docker image location).
 pub fn resolve_dataset_path(explicit: Option<&Path>, data_dir: &Path) -> Option<(PathBuf, bool)> {
+    let data_path = runtime_dataset_path(data_dir);
+    if data_path.exists() {
+        return Some((data_path, false));
+    }
     if let Some(p) = explicit {
         return Some((p.to_path_buf(), true));
     }
     let image_path = PathBuf::from("/usr/share/unigo/geoip/ipverse.bin");
     if image_path.exists() {
         return Some((image_path, false));
-    }
-    let data_path = data_dir.join("geoip").join("ipverse.bin");
-    if data_path.exists() {
-        return Some((data_path, false));
     }
     None
 }

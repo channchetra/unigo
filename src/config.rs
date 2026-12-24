@@ -29,6 +29,25 @@ pub struct Config {
     pub app_secret: Option<String>,
     /// Optional path to a compiled ipverse GeoIP block index (ipverse.bin).
     pub geoip_file: Option<PathBuf>,
+    /// Download and compile fresh ipverse geo-ip-blocks automatically at midnight UTC.
+    pub geoip_auto_update: bool,
+    /// Hour (UTC, 0-23) for the nightly GeoIP refresh.
+    pub geoip_update_hour_utc: u32,
+    /// Source archive URL for runtime GeoIP updates.
+    pub geoip_update_url: String,
+    /// S3-compatible backup configuration.
+    pub s3_endpoint: Option<String>,
+    pub s3_region: String,
+    pub s3_bucket: Option<String>,
+    pub s3_access_key: Option<String>,
+    pub s3_secret_key: Option<String>,
+    pub s3_session_token: Option<String>,
+    pub s3_prefix: String,
+    pub s3_path_style: bool,
+    /// Automatically upload a full database snapshot to S3 daily.
+    pub backup_auto: bool,
+    /// Hour (UTC, 0-23) for the daily backup.
+    pub backup_hour_utc: u32,
     /// Skip DNS verification for custom domains (useful for local / private setups).
     pub auto_verify_domains: bool,
     /// Public base URL override (e.g. https://app.example.com). Derived from request if unset.
@@ -97,6 +116,57 @@ impl Config {
             .ok()
             .filter(|s| !s.trim().is_empty())
             .map(PathBuf::from);
+        let geoip_auto_update = env_bool("UNIGO_GEOIP_AUTO_UPDATE", true);
+        let geoip_update_hour_utc = env::var("UNIGO_GEOIP_UPDATE_HOUR_UTC")
+            .ok()
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(0)
+            .min(23);
+        let geoip_update_url = env::var("UNIGO_GEOIP_UPDATE_URL")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "https://github.com/ipverse/geo-ip-blocks/archive/refs/heads/master.zip".into());
+        let s3_endpoint = env::var("UNIGO_S3_ENDPOINT")
+            .ok()
+            .map(|s| s.trim().trim_end_matches('/').to_string())
+            .filter(|s| !s.is_empty());
+        let s3_region = env::var("UNIGO_S3_REGION")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "us-east-1".into());
+        let s3_bucket = env::var("UNIGO_S3_BUCKET")
+            .ok()
+            .map(|s| s.trim().trim_matches('/').to_string())
+            .filter(|s| !s.is_empty());
+        let s3_access_key = env::var("UNIGO_S3_ACCESS_KEY_ID")
+            .ok()
+            .or_else(|| env::var("AWS_ACCESS_KEY_ID").ok())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let s3_secret_key = env::var("UNIGO_S3_SECRET_ACCESS_KEY")
+            .ok()
+            .or_else(|| env::var("AWS_SECRET_ACCESS_KEY").ok())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let s3_session_token = env::var("UNIGO_S3_SESSION_TOKEN")
+            .ok()
+            .or_else(|| env::var("AWS_SESSION_TOKEN").ok())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let s3_prefix = env::var("UNIGO_S3_PREFIX")
+            .ok()
+            .map(|s| s.trim().trim_matches('/').to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "unigo-backups".into());
+        let s3_path_style = env_bool("UNIGO_S3_PATH_STYLE", true);
+        let backup_auto = env_bool("UNIGO_BACKUP_AUTO", true);
+        let backup_hour_utc = env::var("UNIGO_BACKUP_HOUR_UTC")
+            .ok()
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(1)
+            .min(23);
         let auto_verify_domains = env_bool("UNIGO_AUTO_VERIFY_DOMAINS", false);
         let disable_signups = env_bool("UNIGO_DISABLE_SIGNUPS", false);
         let base_url = env::var("UNIGO_BASE_URL")
@@ -124,6 +194,19 @@ impl Config {
             valkey_url,
             app_secret,
             geoip_file,
+            geoip_auto_update,
+            geoip_update_hour_utc,
+            geoip_update_url,
+            s3_endpoint,
+            s3_region,
+            s3_bucket,
+            s3_access_key,
+            s3_secret_key,
+            s3_session_token,
+            s3_prefix,
+            s3_path_style,
+            backup_auto,
+            backup_hour_utc,
             auto_verify_domains,
             base_url,
             click_dedup_secs,

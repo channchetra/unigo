@@ -16,6 +16,10 @@ use std::path::PathBuf;
 
 use crate::config::Config;
 use crate::dbapi::{self, BackendConfig, Connection, OptionalExtension, Transaction};
+use crate::models::{
+    WorkspaceSplash, SPLASH_DEFAULT_ACCENT, SPLASH_DEFAULT_BG, SPLASH_DEFAULT_BUTTON,
+    SPLASH_DEFAULT_SUBTITLE, SPLASH_DEFAULT_TITLE,
+};
 
 pub struct Db {
     client: dbapi::Client,
@@ -113,6 +117,25 @@ impl Db {
             if !has_column(conn, "workspaces", "key_rule")? {
                 conn.execute_batch("ALTER TABLE workspaces ADD COLUMN key_rule TEXT")?;
             }
+            for (column, ddl) in [
+                ("splash_enabled", "INTEGER NOT NULL DEFAULT 0"),
+                ("splash_title", "TEXT"),
+                ("splash_subtitle", "TEXT"),
+                ("splash_button_text", "TEXT"),
+                ("splash_countdown", "INTEGER NOT NULL DEFAULT 4"),
+                ("splash_bg_color", "TEXT"),
+                ("splash_accent_color", "TEXT"),
+                ("splash_logo_url", "TEXT"),
+                ("splash_right_logo_url", "TEXT"),
+                ("splash_bg_image_url", "TEXT"),
+            ] {
+                if !has_column(conn, "workspaces", column)? {
+                    conn.execute_batch(&format!("ALTER TABLE workspaces ADD COLUMN {column} {ddl}"))?;
+                }
+            }
+            if !has_column(conn, "links", "splash_override")? {
+                conn.execute_batch("ALTER TABLE links ADD COLUMN splash_override INTEGER")?;
+            }
             Ok(())
         })
     }
@@ -187,6 +210,90 @@ pub fn workspace_key_rule(db: &Db, workspace_id: &str) -> Option<String> {
     .flatten()
     .map(|s| s.trim().to_string())
     .filter(|s| !s.is_empty())
+}
+
+/// Per-workspace splash screen configuration with safe defaults.
+pub fn workspace_splash(db: &Db, workspace_id: &str) -> WorkspaceSplash {
+    let row: Option<(
+        Option<i64>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<i64>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        String,
+        Option<String>,
+    )> = db
+        .with(|c| {
+            c.query_row(
+                "SELECT splash_enabled, splash_title, splash_subtitle, splash_button_text,
+                        splash_countdown, splash_bg_color, splash_accent_color,
+                        splash_logo_url, splash_right_logo_url, splash_bg_image_url,
+                        name, logo_url
+                 FROM workspaces WHERE id = ?1",
+                [workspace_id],
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                        r.get(6)?,
+                        r.get(7)?,
+                        r.get(8)?,
+                        r.get(9)?,
+                        r.get(10)?,
+                        r.get(11)?,
+                    ))
+                },
+            )
+            .optional()
+        })
+        .ok()
+        .flatten();
+    let Some((enabled, title, subtitle, button, countdown, bg, accent, logo, right_logo, bg_image, workspace_name, workspace_logo)) = row else {
+        return WorkspaceSplash::default();
+    };
+    let clean = |v: Option<String>, fallback: &str| -> String {
+        v.map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| fallback.to_string())
+    };
+    let valid_color = |v: Option<String>, fallback: &str| -> String {
+        let s = clean(v, fallback);
+        if crate::util::valid_hex_color(&s) { s } else { fallback.to_string() }
+    };
+    let opt = |v: Option<String>| -> Option<String> {
+        v.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+    };
+    WorkspaceSplash {
+        enabled: enabled.unwrap_or(0) != 0,
+        title: clean(title, SPLASH_DEFAULT_TITLE),
+        subtitle: clean(subtitle, SPLASH_DEFAULT_SUBTITLE),
+        button_text: clean(button, SPLASH_DEFAULT_BUTTON),
+        countdown: countdown.unwrap_or(4).clamp(1, 30),
+        bg_color: valid_color(bg, SPLASH_DEFAULT_BG),
+        accent_color: valid_color(accent, SPLASH_DEFAULT_ACCENT),
+        logo_url: opt(logo),
+        right_logo_url: opt(right_logo),
+        bg_image_url: opt(bg_image),
+        workspace_name: clean(Some(workspace_name), "UniGo"),
+        workspace_logo_url: opt(workspace_logo),
+    }
+}
+
+/// Whether two splash overrides resolve to showing the splash for a workspace.
+pub fn splash_resolved(link_override: Option<bool>, workspace: &WorkspaceSplash) -> bool {
+    match link_override {
+        Some(v) => v,
+        None => workspace.enabled,
+    }
 }
 
 pub fn workspace_usage(db: &Db, workspace_id: &str) -> Usage {
@@ -291,6 +398,16 @@ CREATE TABLE IF NOT EXISTS workspaces (
   logo_url TEXT,
   primary_domain TEXT NOT NULL,
   key_rule TEXT,
+  splash_enabled INTEGER NOT NULL DEFAULT 0,
+  splash_title TEXT,
+  splash_subtitle TEXT,
+  splash_button_text TEXT,
+  splash_countdown INTEGER NOT NULL DEFAULT 4,
+  splash_bg_color TEXT,
+  splash_accent_color TEXT,
+  splash_logo_url TEXT,
+  splash_right_logo_url TEXT,
+  splash_bg_image_url TEXT,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -414,6 +531,7 @@ CREATE TABLE IF NOT EXISTS links (
   ref_param TEXT,
   comments TEXT,
   folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL,
+  splash_override INTEGER,
   created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,

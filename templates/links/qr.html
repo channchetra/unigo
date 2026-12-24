@@ -1,29 +1,109 @@
 {% import "_icons.html" as icons %}
 <div class="modal-backdrop">
-  <div class="modal modal-sm" role="dialog" aria-modal="true" aria-label="QR code">
+  <div class="modal modal-lg" role="dialog" aria-modal="true" aria-label="QR code designer">
     <div class="modal-head">
       <div>
-        <div class="modal-title">{{ icons.icon("qr") }} QR code</div>
+        <div class="modal-title">{{ icons.icon("qr") }} QR code designer</div>
         <div class="modal-sub">{{ link.domain }}/{{ link.key }}</div>
       </div>
       <button type="button" class="btn btn-ghost btn-icon btn-sm" data-modal-close aria-label="Close">{{ icons.icon("x") }}</button>
     </div>
     <div class="modal-body">
-      <div class="qr-layout" data-qr-modal data-link-id="{{ link.id }}">
-        <div class="qr-frame">
-          <img data-qr-img src="/api/qr/{{ link.id }}?size=512" alt="QR code for {{ short_url }}">
+      <div class="qr-designer" data-qr-modal data-link-id="{{ link.id }}">
+        <div class="qr-preview-col">
+          <div class="qr-frame" data-qr-frame>
+            <img data-qr-img src="/api/qr/{{ link.id }}?size=512" alt="QR code for {{ short_url }}">
+          </div>
+          <div class="qr-short">{{ short_url }}?qr=1</div>
+          <div class="flex gap-2 flex-wrap justify-center">
+            <a class="btn btn-secondary btn-sm" data-qr-download-svg href="/api/qr/{{ link.id }}?format=svg&amp;download=1">{{ icons.icon("download") }} SVG</a>
+            <a class="btn btn-secondary btn-sm" data-qr-download-png href="/api/qr/{{ link.id }}?format=png&amp;download=1">{{ icons.icon("download") }} PNG</a>
+            <button type="button" class="btn btn-secondary btn-sm" data-copy="{{ short_url }}?qr=1">{{ icons.icon("copy") }} Copy link</button>
+          </div>
+          <p class="hint text-center" style="margin-top:0">The QR code encodes <code class="font-mono">?qr=1</code> so scans are tracked as QR clicks.</p>
         </div>
-        <div class="qr-controls">
-          <label class="color-pick">Foreground <input type="color" data-qr-color value="#000000" aria-label="QR foreground color"></label>
-          <label class="color-pick">Background <input type="color" data-qr-bg value="#ffffff" aria-label="QR background color"></label>
+
+        <div class="qr-controls-panel">
+          <div class="qr-controls-head">
+            <div class="section-label" style="margin-bottom:0"><span>Design</span><span>Live preview</span></div>
+            <button type="button" class="btn btn-ghost btn-xs" data-qr-reset>{{ icons.icon("refresh") }} Reset</button>
+          </div>
+          <div class="qr-control-grid">
+            <div class="field">
+              <label class="label" for="qr-color">Foreground</label>
+              <div class="qr-color-row">
+                <input class="input color-input" id="qr-color" type="color" data-qr-color value="#000000" aria-label="QR foreground color">
+                <code class="qr-color-value" data-qr-color-value>#000000</code>
+              </div>
+            </div>
+            <div class="field">
+              <label class="label" for="qr-bg">Background</label>
+              <div class="qr-color-row">
+                <input class="input color-input" id="qr-bg" type="color" data-qr-bg value="#ffffff" aria-label="QR background color">
+                <code class="qr-color-value" data-qr-bg-value>#ffffff</code>
+              </div>
+              <label class="checkbox-row mt-2"><input type="checkbox" data-qr-transparent><span class="checkbox-text">Transparent background</span></label>
+            </div>
+            <div class="field">
+              <label class="label" for="qr-color2">Gradient color <span class="optional">· optional</span></label>
+              <div class="qr-color-row">
+                <input class="input color-input" id="qr-color2" type="color" data-qr-color2 value="#7c3aed" aria-label="QR gradient color">
+                <code class="qr-color-value" data-qr-color2-value>#7c3aed</code>
+              </div>
+              <label class="checkbox-row mt-2"><input type="checkbox" data-qr-gradient-toggle><span class="checkbox-text">Use linear gradient</span></label>
+            </div>
+            <div class="field">
+              <label class="label" for="qr-shape">Module shape</label>
+              <select class="select" id="qr-shape" data-qr-shape>
+                <option value="square">Squares</option>
+                <option value="rounded">Rounded</option>
+                <option value="dots">Dots</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="label" for="qr-eye">Finder (eye) style</label>
+              <select class="select" id="qr-eye" data-qr-eye>
+                <option value="square">Square</option>
+                <option value="rounded">Rounded</option>
+                <option value="circle">Circle</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="label" for="qr-ecc">Error correction</label>
+              <select class="select" id="qr-ecc" data-qr-ecc>
+                <option value="l">Low · 7%</option>
+                <option value="m" selected>Medium · 15%</option>
+                <option value="q">Quartile · 25%</option>
+                <option value="h">High · 30%</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="label" for="qr-eye-color">Finder color</label>
+              <div class="qr-color-row">
+                <input class="input color-input" id="qr-eye-color" type="color" data-qr-eye-color value="#000000" aria-label="QR finder color">
+                <code class="qr-color-value" data-qr-eye-color-value>#000000</code>
+              </div>
+              <label class="checkbox-row mt-2"><input type="checkbox" data-qr-eye-match checked><span class="checkbox-text">Match foreground</span></label>
+            </div>
+            <div class="field">
+              <label class="label" for="qr-size">Download size</label>
+              <select class="select" id="qr-size" data-qr-size>
+                <option value="256">256 × 256 px</option>
+                <option value="512" selected>512 × 512 px</option>
+                <option value="1024">1024 × 1024 px</option>
+                <option value="2048">2048 × 2048 px</option>
+              </select>
+            </div>
+            <div class="field" style="grid-column:1 / -1; margin-bottom:0">
+              <div class="flex items-center justify-between gap-2">
+                <label class="label" for="qr-margin" style="margin-bottom:0">Quiet zone margin</label>
+                <span class="text-xs text-subtle"><strong data-qr-margin-out>4</strong> modules</span>
+              </div>
+              <input class="qr-range" id="qr-margin" type="range" min="0" max="8" step="1" value="4" data-qr-margin>
+            </div>
+          </div>
+          <div class="qr-tip">{{ icons.icon("sparkles") }} <span>Tip: use High error correction or a slightly larger margin for print, and keep strong color contrast for reliable scans.</span></div>
         </div>
-        <div class="qr-short">{{ short_url }}?qr=1</div>
-        <div class="flex gap-2 flex-wrap justify-center">
-          <a class="btn btn-secondary btn-sm" data-qr-download-svg href="/api/qr/{{ link.id }}?format=svg&amp;download=1">{{ icons.icon("download") }} Download SVG</a>
-          <a class="btn btn-secondary btn-sm" data-qr-download-png href="/api/qr/{{ link.id }}?format=png&amp;download=1">{{ icons.icon("download") }} Download PNG</a>
-          <button type="button" class="btn btn-secondary btn-sm" data-copy="{{ short_url }}?qr=1">{{ icons.icon("copy") }} Copy link</button>
-        </div>
-        <p class="hint text-center" style="margin-top:0">The QR code encodes <code class="font-mono">?qr=1</code> so scans are tracked as QR clicks in your analytics.</p>
       </div>
     </div>
   </div>

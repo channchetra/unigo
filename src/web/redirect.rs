@@ -12,7 +12,7 @@ use std::net::SocketAddr;
 
 use crate::auth;
 use crate::geo::{self, GeoInfo, UaInfo};
-use crate::models::{ClickEvent, Domain, Link};
+use crate::models::{ClickEvent, Domain, Link, WorkspaceSplash};
 use crate::util::*;
 
 use super::common::*;
@@ -485,6 +485,64 @@ fn password_page(
     }
 }
 
+fn splash_config_for(state: &AppState, link: &Link, allow: bool) -> Option<WorkspaceSplash> {
+    if !allow || link.splash_override == Some(false) {
+        return None;
+    }
+    let cfg = crate::db::workspace_splash(&state.db, &link.workspace_id);
+    crate::db::splash_resolved(link.splash_override, &cfg).then_some(cfg)
+}
+
+fn splash_page(
+    state: &AppState,
+    headers: &HeaderMap,
+    link: &Link,
+    destination: &str,
+    cfg: &WorkspaceSplash,
+) -> Response {
+    let destination_host = url::Url::parse(destination)
+        .ok()
+        .and_then(|u| u.host_str().map(|h| h.to_string()))
+        .unwrap_or_else(|| link.domain.clone());
+    let logo_url = cfg
+        .logo_url
+        .clone()
+        .or_else(|| cfg.workspace_logo_url.clone());
+    let ctx = json!({
+        "workspace_name": cfg.workspace_name,
+        "logo_url": logo_url,
+        "right_logo_url": cfg.right_logo_url,
+        "title": cfg.title,
+        "subtitle": cfg.subtitle,
+        "button_text": cfg.button_text,
+        "countdown": cfg.countdown.clamp(1, 30),
+        "bg_color": cfg.bg_color,
+        "accent_color": cfg.accent_color,
+        "bg_image_url": cfg.bg_image_url,
+        "short_display": format!("{}/{}", link.domain, link.key),
+        "destination_host": destination_host,
+        "destination": destination,
+    });
+    match render_template(state, "redirect/splash.html", &ctx) {
+        Some(body) => {
+            let mut resp = (
+                StatusCode::OK,
+                [
+                    (header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8")),
+                    (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+                    (X_ROBOTS_TAG, HeaderValue::from_static("noindex")),
+                ],
+                body,
+            )
+                .into_response();
+            let _ = headers;
+            resp.headers_mut().insert("x-robots-tag", HeaderValue::from_static("noindex"));
+            resp
+        }
+        None => redirect_to(destination, Some(link)),
+    }
+}
+
 fn proxy_page(link: &Link, destination: &str) -> Response {
     let title = link.title.clone().unwrap_or_else(|| destination.to_string());
     let description = link.description.clone().unwrap_or_default();
@@ -646,7 +704,10 @@ async fn handle_short_request(
         }
     }
 
-    let geo_info = geo::extract_geo(state.geoip.as_ref(), headers, &ip);
+    let geo_info = {
+        let guard = state.geoip.read();
+        geo::extract_geo(guard.as_ref(), headers, &ip)
+    };
     let click_id = random_string(ALPHABET_BASE62, 16);
     let final_url = build_final_url(&link, &query, &geo_info.country, &ua.os, &click_id, !skip_tracking);
 
@@ -676,7 +737,10 @@ async fn handle_short_request(
         dispatch_click_webhook(state, &link, &event);
     }
 
-    let mut resp = if link.rewrite {
+    let splash_cfg = splash_config_for(state, &link, *method == Method::GET && !is_bot);
+    let mut resp = if let Some(cfg) = splash_cfg {
+        splash_page(state, headers, &link, &final_url, &cfg)
+    } else if link.rewrite {
         cloak_page(state, &link, &final_url)
     } else {
         redirect_to(&final_url, Some(&link))
@@ -851,7 +915,10 @@ async fn unlock_with_body(
         .unwrap_or("")
         .to_string();
     let ua = geo::parse_ua(&ua_str);
-    let geo_info = geo::extract_geo(state.geoip.as_ref(), headers, &ip);
+    let geo_info = {
+        let guard = state.geoip.read();
+        geo::extract_geo(guard.as_ref(), headers, &ip)
+    };
     let click_id = random_string(ALPHABET_BASE62, 16);
     let final_url = build_final_url(&link, query, &geo_info.country, &ua.os, &click_id, true);
 
@@ -870,6 +937,11 @@ async fn unlock_with_body(
     crate::services::click::enqueue_or_insert(state, &event).await;
     dispatch_click_webhook(state, &link, &event);
 
+    if let Some(cfg) = splash_config_for(state, &link, true) {
+        let mut resp = splash_page(state, headers, &link, &final_url, &cfg);
+        add_pw_cookie(&mut resp, headers, &link);
+        return resp;
+    }
     let mut resp = if link.rewrite {
         cloak_page(state, &link, &final_url)
     } else {
@@ -921,6 +993,7 @@ mod tests {
             ref_param: Some("unigo".into()),
             comments: None,
             folder_id: None,
+            splash_override: None,
             created_by: None,
             created_at: 0,
             updated_at: 0,

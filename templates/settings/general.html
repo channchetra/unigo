@@ -13,13 +13,13 @@
   {% if not is_manager %}
   <div class="form-info">{{ icons.icon("info") }} <span>You're a member of this workspace. Only owners and admins can change these settings.</span></div>
   {% endif %}
+  {% if errors is defined and errors|length > 0 %}
+  <div class="form-error">{{ icons.icon("alert") }}<div>{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div></div>
+  {% endif %}
 
   <div class="settings-card">
     <h2>Workspace profile</h2>
     <p class="desc">This information appears in the sidebar, invites and across the dashboard.</p>
-    {% if errors is defined and errors|length > 0 %}
-    <div class="form-error mt-4">{{ icons.icon("alert") }}<div>{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div></div>
-    {% endif %}
     <form class="mt-5" hx-post="/{{ ws.slug }}/settings" hx-swap="none" hx-disabled-elt="find button[type=submit]" method="post" action="/{{ ws.slug }}/settings">
       <div class="field">
         <label class="label" for="ws-name">Workspace name</label>
@@ -51,6 +51,102 @@
     </form>
   </div>
 
+  <div class="settings-card" id="splash">
+    <div class="flex items-start justify-between gap-3 flex-wrap">
+      <div>
+        <h2>{{ icons.icon("image") }} Splash screen</h2>
+        <p class="desc">Show a branded interstitial page before redirecting visitors. Enable it globally for this workspace, then let each link inherit, force-on or disable it.</p>
+      </div>
+      <span class="badge {{ 'badge-green' if splash.enabled else 'badge-gray' }}">{{ 'Enabled' if splash.enabled else 'Disabled' }}</span>
+    </div>
+    <form class="mt-5" data-splash-form hx-post="/{{ ws.slug }}/settings/splash" hx-swap="none" hx-disabled-elt="find button[type=submit]" method="post" action="/{{ ws.slug }}/settings/splash">
+      <fieldset class="splash-fieldset" {% if not is_manager %}disabled{% endif %}>
+        <div class="splash-editor-grid">
+          <div class="splash-editor-fields">
+            <label class="checkbox-row mb-4">
+              <input type="checkbox" name="splash_enabled" value="1" {% if splash.enabled %}checked{% endif %}>
+              <span class="checkbox-text"><strong>Enable splash screen globally</strong> - new and existing links inherit this unless overridden.</span>
+            </label>
+            <div class="field">
+              <label class="label" for="splash-title">Title</label>
+              <input class="input" id="splash-title" name="splash_title" value="{{ splash.title }}" maxlength="80" placeholder="Please wait while we redirect you" data-splash-field="title">
+            </div>
+            <div class="field">
+              <label class="label" for="splash-subtitle">Subtitle</label>
+              <textarea class="textarea" id="splash-subtitle" name="splash_subtitle" maxlength="300" rows="2" placeholder="You are leaving this short link..." data-splash-field="subtitle" style="min-height:72px">{{ splash.subtitle }}</textarea>
+            </div>
+            <div class="form-grid-2">
+              <div class="field">
+                <label class="label" for="splash-button">Button text</label>
+                <input class="input" id="splash-button" name="splash_button_text" value="{{ splash.button_text }}" maxlength="40" placeholder="Continue now" data-splash-field="button">
+              </div>
+              <div class="field">
+                <label class="label" for="splash-countdown">Countdown (seconds)</label>
+                <input class="input" id="splash-countdown" name="splash_countdown" type="number" min="1" max="30" step="1" value="{{ splash.countdown }}" data-splash-field="countdown">
+              </div>
+            </div>
+            <div class="form-grid-2">
+              <div class="field">
+                <label class="label" for="splash-bg">Background color</label>
+                <input class="input color-input" id="splash-bg" name="splash_bg_color" type="color" value="{{ splash.bg_color }}" data-splash-field="bg">
+              </div>
+              <div class="field">
+                <label class="label" for="splash-accent">Accent color</label>
+                <input class="input color-input" id="splash-accent" name="splash_accent_color" type="color" value="{{ splash.accent_color }}" data-splash-field="accent">
+              </div>
+            </div>
+            <div class="form-grid-2">
+              <div class="field">
+                <label class="label" for="splash-logo">Logo URL <span class="optional">· optional</span></label>
+                <input class="input mono" id="splash-logo" name="splash_logo_url" value="{{ splash.logo_url or '' }}" placeholder="https://example.com/logo.png" data-splash-field="logo">
+              </div>
+              <div class="field">
+                <label class="label" for="splash-right-logo">Secondary / right logo URL <span class="optional">· optional</span></label>
+                <input class="input mono" id="splash-right-logo" name="splash_right_logo_url" value="{{ splash.right_logo_url or '' }}" placeholder="https://example.com/seal.png" data-splash-field="right-logo">
+              </div>
+            </div>
+            <div class="field" style="margin-bottom:0">
+              <label class="label" for="splash-bg-image">Background image URL <span class="optional">· optional</span></label>
+              <input class="input mono" id="splash-bg-image" name="splash_bg_image_url" value="{{ splash.bg_image_url or '' }}" placeholder="https://example.com/background.jpg" data-splash-field="bg-image">
+              <p class="hint">Left logo falls back to the workspace logo. Secondary logo and background image are optional. Recommended image: wide landscape, under 1 MB.</p>
+            </div>
+          </div>
+          <div class="splash-preview-wrap">
+            <div class="section-label" style="margin-bottom:6px"><span>Live preview</span><span>How visitors see it</span></div>
+            <div class="splash-preview" data-splash-preview style="--splash-bg: {{ splash.bg_color }}; --splash-accent: {{ splash.accent_color }};">
+              <div class="splash-preview-bg" data-splash-preview-bg></div>
+              <div class="splash-preview-top">
+                <span class="splash-preview-brand">
+                  {% if splash.logo_url or ws.logo_url %}
+                  <img data-splash-preview-logo src="{{ splash.logo_url or ws.logo_url }}" alt="">
+                  {% else %}
+                  <span class="brand-mark splash-brand-mark"><img src="/assets/favicon.svg" alt="" width="26" height="26"></span>
+                  {% endif %}
+                  <span>{{ ws.name }}</span>
+                </span>
+                <img data-splash-preview-right-logo class="splash-preview-seal" src="{{ splash.right_logo_url or '' }}" alt="" {% if not splash.right_logo_url %}hidden{% endif %}>
+              </div>
+              <div class="splash-preview-center">
+                <div class="splash-preview-kicker">Secure redirect</div>
+                <h3 data-splash-preview="title">{{ splash.title }}</h3>
+                <p data-splash-preview="subtitle">{{ splash.subtitle }}</p>
+                <div class="splash-preview-url"><code>{{ ws.primary_domain }}/example</code></div>
+                <div class="splash-preview-count">Continuing in <strong data-splash-preview="countdown">{{ splash.countdown }}</strong>s</div>
+                <span class="splash-preview-btn" data-splash-preview="button">{{ splash.button_text }}</span>
+              </div>
+            </div>
+            <p class="hint">Per-link overrides are available in the link builder under <strong>Splash screen</strong>.</p>
+          </div>
+        </div>
+      </fieldset>
+      {% if is_manager %}
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">{{ icons.icon("save") }} Save splash screen</button>
+      </div>
+      {% endif %}
+    </form>
+  </div>
+
   <div class="settings-card">
     <h2>Self-hosted runtime</h2>
     <p class="desc">Useful details about where and how this UniGo instance runs.</p>
@@ -75,6 +171,53 @@
       <div class="usage-row-top" style="margin-bottom:0"><span class="name">{{ icons.icon("card") }} Edition</span><span class="val"><span class="badge badge-green">{{ icons.icon("check") }} All features</span> · included, no limits</span></div>
       <div class="usage-row-top" style="margin-bottom:0"><span class="name">{{ icons.icon("hash") }} Workspace ID</span><span class="val font-mono">{{ ws.id }}</span></div>
       <div class="usage-row-top" style="margin-bottom:0"><span class="name">{{ icons.icon("calendar") }} Created</span><span class="val">{{ member_since|fdate }}</span></div>
+    </div>
+  </div>
+
+  <div class="settings-card" id="maintenance">
+    <h2>{{ icons.icon("activity") }} Maintenance</h2>
+    <p class="desc">Keep the bundled ipverse GeoIP data fresh and save full database snapshots to S3-compatible storage.</p>
+    <div class="maint-list mt-5">
+      <div class="maint-item">
+        <div class="maint-head">
+          <div class="maint-title">{{ icons.icon("flag") }} GeoIP data <span class="text-xs text-subtle" style="font-weight:400">ipverse/geo-ip-blocks</span></div>
+          {% if geoip_loaded %}<span class="badge badge-green">{{ icons.icon("check") }} Loaded</span>{% else %}<span class="badge badge-amber">{{ icons.icon("alert") }} No dataset</span>{% endif %}
+        </div>
+        <div class="maint-meta">{{ geoip_summary or "No compiled dataset loaded — country lookup falls back to proxy headers." }}</div>
+        <div class="maint-meta">
+          {% if geoip_updated_at %}Last updated {{ geoip_updated_at|fdatetime }}{% else %}Using bundled / startup dataset{% endif %}
+          &middot; {% if geoip_auto_update %}Auto-update nightly at {{ geoip_update_hour_utc }}:00 UTC{% else %}Auto-update disabled{% endif %}
+        </div>
+        {% if geoip_last_error %}<div class="form-error mt-3">{{ icons.icon("alert") }} <span>{{ geoip_last_error }}</span></div>{% endif %}
+        {% if is_manager %}
+        <form class="mt-3" hx-post="/{{ ws.slug }}/settings/geoip/update" hx-swap="none" hx-disabled-elt="find button[type=submit]" method="post" action="/{{ ws.slug }}/settings/geoip/update">
+          <button type="submit" class="btn btn-secondary btn-sm">{{ icons.icon("refresh") }} Update GeoIP now</button>
+        </form>
+        {% endif %}
+      </div>
+
+      <div class="maint-item">
+        <div class="maint-head">
+          <div class="maint-title">{{ icons.icon("cloud") }} S3 database backup <span class="text-xs text-subtle" style="font-weight:400">full libSQL snapshot</span></div>
+          {% if backup_configured %}<span class="badge badge-green">{{ icons.icon("check") }} Configured</span>{% else %}<span class="badge badge-gray">Not configured</span>{% endif %}
+        </div>
+        {% if backup_configured %}
+        <div class="maint-meta">Bucket <code class="font-mono">{{ backup_bucket }}</code> &middot; prefix <code class="font-mono">{{ backup_prefix }}/</code> &middot; {% if backup_auto %}Auto-backup daily at {{ backup_hour_utc }}:00 UTC{% else %}Automatic schedule disabled{% endif %}</div>
+        <div class="maint-meta">
+          {% if backup_last_at %}Last backup {{ backup_last_at|fdatetime }} &middot; <span class="font-mono">{{ backup_last_key }}</span> &middot; {{ (backup_last_size or 0)|num }} bytes
+          {% elif backup_last_attempt_at %}Last attempt {{ backup_last_attempt_at|fdatetime }} — no successful backup yet
+          {% else %}No backups uploaded yet.{% endif %}
+        </div>
+        {% if backup_last_error %}<div class="form-error mt-3">{{ icons.icon("alert") }} <span>{{ backup_last_error }}</span></div>{% endif %}
+        {% if is_manager %}
+        <form class="mt-3" hx-post="/{{ ws.slug }}/settings/backup/run" hx-swap="none" hx-disabled-elt="find button[type=submit]" hx-confirm="Create a full database snapshot and upload it to S3 now?" method="post" action="/{{ ws.slug }}/settings/backup/run">
+          <button type="submit" class="btn btn-secondary btn-sm">{{ icons.icon("upload-cloud") }} Back up now</button>
+        </form>
+        {% endif %}
+        {% else %}
+        <div class="form-info mt-3">{{ icons.icon("info") }} <span>Set <code>UNIGO_S3_BUCKET</code>, <code>UNIGO_S3_ACCESS_KEY_ID</code> and <code>UNIGO_S3_SECRET_ACCESS_KEY</code> (plus optional <code>UNIGO_S3_ENDPOINT</code>, <code>UNIGO_S3_REGION</code> and <code>UNIGO_S3_PREFIX</code>) to enable full database backups.</span></div>
+        {% endif %}
+      </div>
     </div>
   </div>
 

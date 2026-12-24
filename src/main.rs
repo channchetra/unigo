@@ -197,12 +197,13 @@ async fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         kv,
         env,
         http,
-        geoip,
+        geoip: parking_lot::RwLock::new(geoip),
         resolver,
         started_at: util::now_ms(),
     });
 
     services::click::spawn_flusher(state.clone());
+    services::maintenance::spawn_schedulers(state.clone());
 
     let app = web::router(state.clone());
     let listener = tokio::net::TcpListener::bind(&config.bind).await?;

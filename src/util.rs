@@ -10,6 +10,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const ALPHABET_UNAMBIG: &[u8] = b"23456789abcdefghijkmnpqrstuvwxyz";
 pub const ALPHABET_BASE62: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
+/// Validate an HTML hex color string like `#0b3a53`.
+pub fn valid_hex_color(raw: &str) -> bool {
+    let s = raw.trim();
+    s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
 pub const RESERVED_KEYS: &[&str] = &[
     "login",
     "register",

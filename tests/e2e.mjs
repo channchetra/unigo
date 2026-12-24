@@ -680,6 +680,84 @@ await test("PATCH updates title and tags", async () => {
   mainLink = body;
 });
 
+await test("workspace splash screen settings, per-link overrides and maintenance UI", async () => {
+  const splashForm = {
+    splash_enabled: "1", splash_title: "Please wait - E2E", splash_subtitle: "Leaving this short link safely",
+    splash_button_text: "Continue now", splash_countdown: "5", splash_bg_color: "#123456",
+    splash_accent_color: "#ffcc00", splash_logo_url: "", splash_right_logo_url: "", splash_bg_image_url: "",
+  };
+  let res = await ada.post(`/${ws}/settings/splash`, { form: splashForm, headers: HX });
+  eq(res.status, 200);
+  eq(res.headers.get("hx-refresh"), "true");
+  const settings = await text(await ada.get(`/${ws}/settings`));
+  includes(settings, "Please wait - E2E");
+  includes(settings, "#123456");
+  includes(settings, "Splash screen");
+  includes(settings, "Live preview");
+  includes(settings, "Maintenance");
+  includes(settings, "Update GeoIP now");
+  includes(settings, "S3 database backup");
+
+  const kInherit = `sp-in-${suffix}`;
+  const kOff = `sp-off-${suffix}`;
+  const kOn = `sp-on-${suffix}`;
+  const createdIds = [];
+  for (const [key, extra] of [[kInherit, {}], [kOff, { splash: false }], [kOn, { splash: true }]]) {
+    const created = await anon.post("/api/v1/links", {
+      headers: apiAuth(apiToken),
+      json: { url: "https://example.com/splash", key, title: `Splash ${key}`, ...extra },
+    });
+    eq(created.status, 201);
+    const body = await json(created);
+    createdIds.push(body.id);
+    if (key === kOff) eq(body.splash, false);
+    else if (key === kOn) eq(body.splash, true);
+    else eq(body.splash, null);
+  }
+  const rInherit = await redirectInfo(kInherit, { ua: UA.chrome });
+  eq(rInherit.status, 200);
+  includes(rInherit.text, "data-splash");
+  includes(rInherit.text, "Please wait - E2E");
+  includes(rInherit.text, 'data-countdown="5"');
+  includes(rInherit.text, "example.com");
+  assert(!rInherit.location, "splash response has no Location redirect");
+  const rOff = await redirectInfo(kOff, { ua: UA.chrome });
+  eq(rOff.status, 302);
+  const rOn = await redirectInfo(kOn, { ua: UA.chrome });
+  eq(rOn.status, 200);
+  includes(rOn.text, "data-splash");
+
+  const disabledForm = { ...splashForm };
+  delete disabledForm.splash_enabled;
+  res = await ada.post(`/${ws}/settings/splash`, { form: disabledForm, headers: HX });
+  eq(res.status, 200);
+  const rInheritOff = await redirectInfo(kInherit, { ua: UA.chrome });
+  eq(rInheritOff.status, 302);
+  const rOnStill = await redirectInfo(kOn, { ua: UA.chrome });
+  eq(rOnStill.status, 200);
+  includes(rOnStill.text, "data-splash");
+
+  const modal = await text(await ada.get(`/${ws}/links/new`));
+  includes(modal, 'name="splash_mode"');
+  includes(modal, "Use workspace default (off)");
+  const form = new URLSearchParams();
+  form.set("url", "https://example.com/splash-form");
+  form.set("domain", "localhost:3000");
+  form.set("key", `sp-form-${suffix}`);
+  form.set("title", "Splash Form Link");
+  form.set("splash_mode", "on");
+  const fRes = await ada.post(`/${ws}/links`, { form, headers: HX });
+  eq(fRes.status, 200);
+  const list = await json(await anon.get("/api/v1/links?search=Splash%20Form%20Link", { headers: apiAuth(apiToken) }));
+  const formLink = list.find((l) => l.title === "Splash Form Link");
+  assert(formLink && formLink.splash === true, "builder form splash override");
+  createdIds.push(formLink.id);
+  for (const id of createdIds) {
+    const del = await anon.del(`/api/v1/links/${id}`, { headers: apiAuth(apiToken) });
+    eq(del.status, 200);
+  }
+});
+
 // ───────────────────────────── 5. Redirector ─────────────────────────────
 
 section("5. Redirector — UTM merge, query params, attribution, bots & targeting");
@@ -1075,6 +1153,23 @@ await test("QR endpoints return SVG and PNG (and 404 for unknown link)", async (
   const prev = await anon.get("/api/qr/preview?text=hello-unigo&size=128");
   eq(prev.status, 200);
   includes(await text(prev), "<svg");
+  const styledSvg = await anon.get(`/api/qr/${mainLink.id}?format=svg&color=%230f172a&color2=%237c3aed&bg=transparent&shape=rounded&eye=circle&eyeColor=%23f5c518&ecc=h&margin=2&size=600`);
+  eq(styledSvg.status, 200);
+  const styleHtml = await text(styledSvg);
+  includes(styleHtml, "<linearGradient");
+  includes(styleHtml, "#f5c518");
+  includes(styleHtml, "<circle");
+  const styledPng = await anon.get(`/api/qr/${mainLink.id}?format=png&color=%230f172a&color2=%237c3aed&bg=transparent&shape=dots&eye=rounded&ecc=h&margin=2&size=300`);
+  eq(styledPng.status, 200);
+  const styledBuf = Buffer.from(await styledPng.arrayBuffer());
+  eq(styledBuf.subarray(0, 4).toString("hex"), "89504e47", "styled PNG magic bytes");
+  const designer = await ada.get(`/${ws}/links/${mainLink.id}/qr`);
+  eq(designer.status, 200);
+  const designerHtml = await text(designer);
+  includes(designerHtml, "QR code designer");
+  includes(designerHtml, 'data-qr-shape');
+  includes(designerHtml, 'data-qr-eye');
+  includes(designerHtml, 'data-qr-transparent');
   const missing = await anon.get("/api/qr/lnk_missing");
   eq(missing.status, 404);
 });

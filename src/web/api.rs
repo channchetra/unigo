@@ -10,7 +10,10 @@ use std::collections::HashMap;
 
 use crate::models::{Domain, Link, Workspace};
 use crate::services::click::{record_conversion, ConversionInput};
-use crate::services::qr::{render_png, render_svg};
+use crate::services::qr::{
+    parse_ec_level, parse_hex_color, render_png_with_style, render_svg_with_style, QrEyeStyle,
+    QrModuleStyle, QrStyle,
+};
 use crate::util::*;
 
 use super::analytics::{compute_analytics, AnalyticsFilter};
@@ -200,6 +203,7 @@ fn api_link_json(state: &SharedState, link: &Link) -> Value {
         "expiresAt": link.expires_at,
         "expiredUrl": link.expired_url,
         "passwordProtected": link.password_hash.is_some(),
+        "splash": link.splash_override,
         "maxClicks": link.max_clicks,
         "clicks": link.clicks,
         "leads": link.leads,
@@ -270,6 +274,7 @@ fn draft_from_link(state: &SharedState, link: &Link) -> LinkDraft {
         tag_ids,
         new_tags: Vec::new(),
         key_rule: None,
+        splash_override: link.splash_override,
     }
 }
 
@@ -385,6 +390,20 @@ fn apply_json_to_draft(
                 }
             }
             _ => errors.push("folder must be a folder name or null".into()),
+        }
+    }
+    if let Some(v) = obj.get("splash") {
+        match v {
+            Value::Null => draft.splash_override = None,
+            Value::Bool(b) => draft.splash_override = Some(*b),
+            Value::String(s) if s.trim().is_empty() => draft.splash_override = None,
+            Value::String(s) => match s.trim().to_ascii_lowercase().as_str() {
+                "on" | "true" | "1" | "enable" | "enabled" => draft.splash_override = Some(true),
+                "off" | "false" | "0" | "disable" | "disabled" => draft.splash_override = Some(false),
+                "inherit" | "default" => draft.splash_override = None,
+                _ => errors.push("splash must be a boolean, null, or 'inherit'/'on'/'off'".into()),
+            },
+            _ => errors.push("splash must be a boolean or null".into()),
         }
     }
     if let Some(v) = obj.get("keyRule").or_else(|| obj.get("key_rule")) {
@@ -870,6 +889,53 @@ pub async fn metatags(
 
 // ───────────────────────────── QR codes ─────────────────────────────
 
+fn qr_style_from_query(q: &QueryMap, size_default: u32, min: u32, max: u32) -> QrStyle {
+    let dark_raw = q_get(q, "color").unwrap_or_else(|| "#000000".into());
+    let dark = parse_hex_color(&dark_raw, [0, 0, 0]);
+    let dark2 = q_get(q, "color2")
+        .filter(|c| valid_hex_color(c))
+        .map(|c| parse_hex_color(&c, [0, 0, 0]));
+    let bg_raw = q_get(q, "bg").unwrap_or_else(|| "#ffffff".into());
+    let transparent_bg = matches!(
+        bg_raw.trim().to_ascii_lowercase().as_str(),
+        "transparent" | "none"
+    );
+    let light = if transparent_bg {
+        [255, 255, 255]
+    } else {
+        parse_hex_color(&bg_raw, [255, 255, 255])
+    };
+    let shape_raw = q_get(q, "shape")
+        .or_else(|| q_get(q, "module"))
+        .unwrap_or_else(|| "square".into());
+    let eye_raw = q_get(q, "eye").unwrap_or_else(|| "square".into());
+    let eye_color = q_get(q, "eyeColor")
+        .or_else(|| q_get(q, "eye_color"))
+        .filter(|c| valid_hex_color(c))
+        .map(|c| parse_hex_color(&c, dark));
+    let margin = q_get(q, "margin")
+        .and_then(|v| v.parse::<u32>().ok())
+        .unwrap_or(4)
+        .clamp(0, 8);
+    let ecc = q_get(q, "ecc").unwrap_or_else(|| "m".into());
+    let size = q_get(q, "size")
+        .and_then(|v| v.parse::<u32>().ok())
+        .unwrap_or(size_default)
+        .clamp(min, max);
+    QrStyle {
+        ec: parse_ec_level(&ecc),
+        dark,
+        dark2,
+        light,
+        transparent_bg,
+        module: QrModuleStyle::parse(&shape_raw),
+        eye: QrEyeStyle::parse(&eye_raw),
+        eye_color,
+        margin,
+        size,
+    }
+}
+
 /// Public QR preview endpoint for the link builder: render any text as a QR code.
 pub async fn qr_preview(Query(q): Query<QueryMap>) -> Response {
     let Some(text) = q_get(&q, "text") else {
@@ -878,13 +944,8 @@ pub async fn qr_preview(Query(q): Query<QueryMap>) -> Response {
     if text.len() > 2048 {
         return (StatusCode::BAD_REQUEST, "Text too long").into_response();
     }
-    let color = q_get(&q, "color").unwrap_or_else(|| "#000000".into());
-    let bg = q_get(&q, "bg").unwrap_or_else(|| "#ffffff".into());
-    let size: u32 = q_get(&q, "size")
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(256)
-        .clamp(64, 1024);
-    match render_svg(&text, &color, &bg, size) {
+    let style = qr_style_from_query(&q, 256, 64, 1024);
+    match render_svg_with_style(&text, &style) {
         Ok(svg) => (
             StatusCode::OK,
             [
@@ -920,9 +981,7 @@ pub async fn qr_image(
         return (StatusCode::NOT_FOUND, "QR code not found").into_response();
     };
     let data = format!("{}://{}/{}?qr=1", scheme(&headers), link.domain, link.key);
-    let color = q_get(&q, "color").unwrap_or_else(|| "#000000".into());
-    let bg = q_get(&q, "bg").unwrap_or_else(|| "#ffffff".into());
-    let size: u32 = q_get(&q, "size").and_then(|v| v.parse().ok()).unwrap_or(512).clamp(128, 2048);
+    let style = qr_style_from_query(&q, 512, 128, 2048);
     let format = q_get(&q, "format").unwrap_or_else(|| "svg".into()).to_ascii_lowercase();
     let download = matches!(q_get(&q, "download").as_deref(), Some("1") | Some("true"));
     let safe_key: String = link
@@ -933,7 +992,7 @@ pub async fn qr_image(
     let disposition = if download { "attachment" } else { "inline" };
 
     if format == "png" {
-        match render_png(&data, &color, &bg, size) {
+        match render_png_with_style(&data, &style) {
             Ok(bytes) => (
                 StatusCode::OK,
                 [
@@ -951,7 +1010,7 @@ pub async fn qr_image(
             Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e).into_response(),
         }
     } else {
-        match render_svg(&data, &color, &bg, size) {
+        match render_svg_with_style(&data, &style) {
             Ok(svg) => (
                 StatusCode::OK,
                 [

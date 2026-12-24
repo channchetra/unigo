@@ -425,6 +425,35 @@ Key points:
 
 ## 5. Backups & restore
 
+### Built-in S3 database backups
+
+UniGo can upload full database snapshots to any S3-compatible bucket (AWS S3,
+Cloudflare R2, MinIO, Backblaze B2). Configure:
+
+```bash
+UNIGO_S3_BUCKET=my-unigo-backups
+UNIGO_S3_REGION=us-east-1            # or provider region (e.g. auto for R2)
+UNIGO_S3_ENDPOINT=                   # optional: R2/MinIO/B2 endpoint
+UNIGO_S3_ACCESS_KEY_ID=...
+UNIGO_S3_SECRET_ACCESS_KEY=...
+UNIGO_S3_PREFIX=unigo-backups
+UNIGO_S3_PATH_STYLE=1                # path-style for R2/MinIO
+UNIGO_BACKUP_AUTO=1                  # daily automatic snapshot
+UNIGO_BACKUP_HOUR_UTC=1              # 01:00 UTC
+```
+
+- Snapshots use SQLite `VACUUM INTO` for a consistent full copy (local or
+  embedded-replica libSQL modes) and upload with AWS Signature Version 4.
+- Manual backup: **Settings → General → Maintenance → Back up now** (managers
+  and owners). Last upload timestamp, object key, size and any error are shown
+  there and stored in the `meta` table.
+- Objects are named `<prefix>/unigo-YYYYMMDD-HHMMSS-xxxx.db`. Restore by
+  stopping UniGo and replacing `/data/unigo.db` with a downloaded snapshot
+  (remove stale `unigo.db-wal`/`unigo.db-shm`, fix ownership to `10001:10001`).
+- Remote `UNIGO_DATABASE_URL` mode (`sqld`/Turso) needs backups on the database
+  host/provider; the built-in snapshot button reports a clear message for that
+  mode.
+
 ### Single-node embedded libSQL (default)
 
 Everything that matters is in the **`unigo-data`** volume (`/data/unigo.db`,

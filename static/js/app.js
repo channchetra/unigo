@@ -809,20 +809,88 @@
     const box = root.querySelector('[data-qr-modal]');
     if (!box || box.dataset.ready) return;
     box.dataset.ready = '1';
-    const img = box.querySelector('[data-qr-img]');
-    const color = box.querySelector('[data-qr-color]');
-    const bg = box.querySelector('[data-qr-bg]');
+    const q = (sel) => box.querySelector(sel);
+    const img = q('[data-qr-img]');
+    const frame = q('[data-qr-frame]');
+    const color = q('[data-qr-color]');
+    const bg = q('[data-qr-bg]');
+    const color2 = q('[data-qr-color2]');
+    const transparent = q('[data-qr-transparent]');
+    const gradientToggle = q('[data-qr-gradient-toggle]');
+    const shape = q('[data-qr-shape]');
+    const eye = q('[data-qr-eye]');
+    const eyeColor = q('[data-qr-eye-color]');
+    const eyeMatch = q('[data-qr-eye-match]');
+    const ecc = q('[data-qr-ecc]');
+    const margin = q('[data-qr-margin]');
+    const marginOut = q('[data-qr-margin-out]');
+    const size = q('[data-qr-size]');
+    const reset = q('[data-qr-reset]');
     const linkId = box.getAttribute('data-link-id');
-    const dlSvg = box.querySelector('[data-qr-download-svg]');
-    const dlPng = box.querySelector('[data-qr-download-png]');
+    const dlSvg = q('[data-qr-download-svg]');
+    const dlPng = q('[data-qr-download-png]');
+    const defaults = {
+      color: '#000000', bg: '#ffffff', color2: '#7c3aed', shape: 'square',
+      eye: 'square', eyeColor: '#000000', ecc: 'm', margin: '4', size: '512'
+    };
+    const setColorLabel = (input, target) => {
+      const el = q(target);
+      if (el && input) el.textContent = input.value;
+    };
+    const params = (download = false) => {
+      const p = new URLSearchParams();
+      p.set('size', download ? (size?.value || '512') : '512');
+      p.set('color', color?.value || defaults.color);
+      if (gradientToggle?.checked) p.set('color2', color2?.value || defaults.color2);
+      if (transparent?.checked) p.set('bg', 'transparent');
+      else p.set('bg', bg?.value || defaults.bg);
+      p.set('shape', shape?.value || defaults.shape);
+      p.set('eye', eye?.value || defaults.eye);
+      if (eyeMatch && !eyeMatch.checked) p.set('eyeColor', eyeColor?.value || defaults.eyeColor);
+      p.set('ecc', ecc?.value || defaults.ecc);
+      p.set('margin', margin?.value || defaults.margin);
+      return p;
+    };
     function update() {
-      const params = `color=${encodeURIComponent(color.value)}&bg=${encodeURIComponent(bg.value)}&size=512`;
-      img.src = `/api/qr/${linkId}?${params}`;
-      if (dlSvg) dlSvg.href = `/api/qr/${linkId}?${params}&format=svg&download=1`;
-      if (dlPng) dlPng.href = `/api/qr/${linkId}?${params}&format=png&download=1`;
+      if (transparent?.checked && bg) bg.disabled = true;
+      else if (bg) bg.disabled = false;
+      if (color2) color2.disabled = !gradientToggle?.checked;
+      if (eyeColor) eyeColor.disabled = !!eyeMatch?.checked;
+      setColorLabel(color, '[data-qr-color-value]');
+      setColorLabel(bg, '[data-qr-bg-value]');
+      setColorLabel(color2, '[data-qr-color2-value]');
+      setColorLabel(eyeColor, '[data-qr-eye-color-value]');
+      if (marginOut && margin) marginOut.textContent = margin.value;
+      if (frame) frame.classList.toggle('qr-checker', !!transparent?.checked);
+      if (img) img.src = `/api/qr/${linkId}?${params(false).toString()}`;
+      if (dlSvg) dlSvg.href = `/api/qr/${linkId}?${params(true).toString()}&format=svg&download=1`;
+      if (dlPng) dlPng.href = `/api/qr/${linkId}?${params(true).toString()}&format=png&download=1`;
     }
-    if (color) color.addEventListener('input', update);
-    if (bg) bg.addEventListener('input', update);
+    let qrTimer = null;
+    const schedule = () => {
+      clearTimeout(qrTimer);
+      qrTimer = setTimeout(update, 40);
+    };
+    [color, bg, color2, transparent, gradientToggle, shape, eye, eyeColor, eyeMatch, ecc, margin, size].forEach((el) => {
+      if (!el) return;
+      el.addEventListener('input', schedule);
+      el.addEventListener('change', update);
+    });
+    if (reset) reset.addEventListener('click', () => {
+      if (color) color.value = defaults.color;
+      if (bg) bg.value = defaults.bg;
+      if (color2) color2.value = defaults.color2;
+      if (transparent) transparent.checked = false;
+      if (gradientToggle) gradientToggle.checked = false;
+      if (shape) shape.value = defaults.shape;
+      if (eye) eye.value = defaults.eye;
+      if (eyeColor) eyeColor.value = defaults.eyeColor;
+      if (eyeMatch) eyeMatch.checked = true;
+      if (ecc) ecc.value = defaults.ecc;
+      if (margin) margin.value = defaults.margin;
+      if (size) size.value = defaults.size;
+      update();
+    });
     update();
   }
 
@@ -871,6 +939,56 @@
 
   // ───────────────────────────── auto-submit & init ─────────────────────────────
 
+  // splash settings live preview
+
+  function initSplashPreview(root) {
+    const form = root.querySelector('[data-splash-form]');
+    if (!form || form.dataset.splashPreviewReady) return;
+    form.dataset.splashPreviewReady = '1';
+    const preview = form.querySelector('[data-splash-preview]');
+    if (!preview) return;
+    const field = (name) => form.querySelector(`[data-splash-field="${name}"]`);
+    const textFor = (name, previewName) => {
+      const input = field(name);
+      const target = preview.querySelector(`[data-splash-preview="${previewName || name}"]`);
+      if (input && target) target.textContent = input.value;
+    };
+    const update = () => {
+      const bg = field('bg');
+      const accent = field('accent');
+      if (bg) preview.style.setProperty('--splash-bg', bg.value || '#0b3a53');
+      if (accent) preview.style.setProperty('--splash-accent', accent.value || '#f5c518');
+      textFor('title');
+      textFor('subtitle');
+      textFor('button');
+      const countdownEl = preview.querySelector('[data-splash-preview="countdown"]');
+      const countdownInput = field('countdown');
+      if (countdownEl && countdownInput) countdownEl.textContent = countdownInput.value || '4';
+      const bgImage = field('bg-image');
+      const bgLayer = preview.querySelector('[data-splash-preview-bg]');
+      if (bgImage && bgLayer) {
+        const url = bgImage.value.trim();
+        bgLayer.style.backgroundImage = url ? `url("${url.replace(/"/g, '\\"')}")` : '';
+      }
+      const logoInput = field('logo');
+      const logoImg = preview.querySelector('[data-splash-preview-logo]');
+      if (logoInput && logoImg) {
+        const url = logoInput.value.trim();
+        if (url) { logoImg.src = url; logoImg.hidden = false; }
+      }
+      const rightInput = field('right-logo');
+      const rightImg = preview.querySelector('[data-splash-preview-right-logo]');
+      if (rightInput && rightImg) {
+        const url = rightInput.value.trim();
+        rightImg.hidden = !url;
+        if (url) rightImg.src = url;
+      }
+    };
+    form.addEventListener('input', update);
+    form.addEventListener('change', update);
+    update();
+  }
+
   document.addEventListener('change', (e) => {
     const el = e.target.closest('[data-autosubmit]');
     if (el && el.form) {
@@ -885,6 +1003,7 @@
   function initAll(root) {
     root = root || document;
     initCustomSelects(root);
+    initSplashPreview(root);
     renderAllCharts(root);
     initBuilder(root);
     initQrModal(root);

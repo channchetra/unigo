@@ -210,6 +210,49 @@ impl UtmTemplate {
     }
 }
 
+/// Default splash screen colors used when a workspace has no explicit values.
+pub const SPLASH_DEFAULT_TITLE: &str = "Please wait while we redirect you";
+pub const SPLASH_DEFAULT_SUBTITLE: &str = "You are leaving this short link and will be redirected to your destination in a few seconds.";
+pub const SPLASH_DEFAULT_BUTTON: &str = "Continue now";
+pub const SPLASH_DEFAULT_BG: &str = "#0b3a53";
+pub const SPLASH_DEFAULT_ACCENT: &str = "#f5c518";
+
+/// Per-workspace splash screen (interstitial) configuration.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceSplash {
+    pub enabled: bool,
+    pub title: String,
+    pub subtitle: String,
+    pub button_text: String,
+    pub countdown: i64,
+    pub bg_color: String,
+    pub accent_color: String,
+    pub logo_url: Option<String>,
+    pub right_logo_url: Option<String>,
+    pub bg_image_url: Option<String>,
+    pub workspace_name: String,
+    pub workspace_logo_url: Option<String>,
+}
+
+impl Default for WorkspaceSplash {
+    fn default() -> Self {
+        WorkspaceSplash {
+            enabled: false,
+            title: SPLASH_DEFAULT_TITLE.into(),
+            subtitle: SPLASH_DEFAULT_SUBTITLE.into(),
+            button_text: SPLASH_DEFAULT_BUTTON.into(),
+            countdown: 4,
+            bg_color: SPLASH_DEFAULT_BG.into(),
+            accent_color: SPLASH_DEFAULT_ACCENT.into(),
+            logo_url: None,
+            right_logo_url: None,
+            bg_image_url: None,
+            workspace_name: "UniGo".into(),
+            workspace_logo_url: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Link {
     pub id: String,
@@ -247,12 +290,15 @@ pub struct Link {
     pub ref_param: Option<String>,
     pub comments: Option<String>,
     pub folder_id: Option<String>,
+    /// Splash screen override: `None` follows the workspace setting,
+    /// `Some(true)` forces the splash screen, `Some(false)` disables it.
+    pub splash_override: Option<bool>,
     pub created_by: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
 }
 
-pub const LINK_COLUMNS: &str = "id, workspace_id, domain, key, url, title, description, image, video, proxy, rewrite, archived, expires_at, expired_url, password_hash, max_clicks, clicks, leads, sales, sale_amount, last_clicked_at, track_conversion, do_index, ios, android, geo, utm_source, utm_medium, utm_campaign, utm_term, utm_content, ref_param, comments, folder_id, created_by, created_at, updated_at";
+pub const LINK_COLUMNS: &str = "id, workspace_id, domain, key, url, title, description, image, video, proxy, rewrite, archived, expires_at, expired_url, password_hash, max_clicks, clicks, leads, sales, sale_amount, last_clicked_at, track_conversion, do_index, ios, android, geo, utm_source, utm_medium, utm_campaign, utm_term, utm_content, ref_param, comments, folder_id, splash_override, created_by, created_at, updated_at";
 
 impl Link {
     pub fn from_row(row: &Row) -> crate::dbapi::Result<Self> {
@@ -291,6 +337,9 @@ impl Link {
             ref_param: row.get("ref_param")?,
             comments: row.get("comments")?,
             folder_id: row.get("folder_id")?,
+            splash_override: row
+                .get::<_, Option<i64>>("splash_override")?
+                .map(|v| v != 0),
             created_by: row.get("created_by")?,
             created_at: row.get("created_at")?,
             updated_at: row.get("updated_at")?,

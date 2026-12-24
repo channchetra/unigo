@@ -363,6 +363,7 @@ pub struct BuilderValues {
     pub utm_term: String,
     pub utm_content: String,
     pub ref_param: String,
+    pub splash_mode: String,
     pub active_panel: String,
 }
 
@@ -402,6 +403,8 @@ pub struct LinkDraft {
     pub ref_param: Option<String>,
     pub comments: Option<String>,
     pub folder_id: Option<String>,
+    /// Per-link splash screen override (`None` inherits workspace default).
+    pub splash_override: Option<bool>,
     pub tag_ids: Vec<String>,
     pub new_tags: Vec<String>,
     /// Optional API-only key rule override used when `key` is omitted on create.
@@ -475,6 +478,11 @@ pub fn values_from_link(link: &Link, tag_ids: Vec<String>, mode: &str) -> Builde
         utm_term: link.utm_term.clone().unwrap_or_default(),
         utm_content: link.utm_content.clone().unwrap_or_default(),
         ref_param: link.ref_param.clone().unwrap_or_default(),
+        splash_mode: match link.splash_override {
+            Some(true) => "on".into(),
+            Some(false) => "off".into(),
+            None => "inherit".into(),
+        },
         active_panel: String::new(),
     }
 }
@@ -511,6 +519,12 @@ fn parse_builder_form(form: &FormData, mode: &str, existing: Option<&Link>) -> (
 
     let max_clicks = form.trimmed("max_clicks");
     let expires_raw = form.str("expires_at");
+    let splash_mode_raw = form.str("splash_mode");
+    let splash_override = match splash_mode_raw.trim().to_ascii_lowercase().as_str() {
+        "on" | "true" | "1" | "enable" | "enabled" => Some(true),
+        "off" | "false" | "0" | "disable" | "disabled" => Some(false),
+        _ => None,
+    };
     let draft = LinkDraft {
         domain: clean(&form.str("domain")),
         key: clean(&form.str("key")),
@@ -538,6 +552,7 @@ fn parse_builder_form(form: &FormData, mode: &str, existing: Option<&Link>) -> (
         ref_param: clean(&form.str("ref")),
         comments: clean(&form.str("comments")),
         folder_id: clean(&form.str("folder_id")),
+        splash_override,
         tag_ids: tag_ids.clone(),
         new_tags: new_tags.clone(),
         key_rule: None,
@@ -575,6 +590,7 @@ fn parse_builder_form(form: &FormData, mode: &str, existing: Option<&Link>) -> (
         utm_term: form.str("utm_term"),
         utm_content: form.str("utm_content"),
         ref_param: form.str("ref"),
+        splash_mode: if splash_mode_raw.trim().is_empty() { "inherit".into() } else { splash_mode_raw },
         active_panel: form.str("active_panel"),
     };
     (draft, values)
@@ -1003,6 +1019,7 @@ fn validate_and_save(
         ref_param,
         comments,
         folder_id,
+        splash_override: draft.splash_override,
         created_by,
         created_at,
         updated_at: now,
@@ -1038,14 +1055,14 @@ fn insert_link_row(tx: &crate::dbapi::Transaction, l: &Link) -> crate::dbapi::Re
             proxy, rewrite, archived, expires_at, expired_url, password_hash, max_clicks,
             clicks, leads, sales, sale_amount, last_clicked_at, track_conversion, do_index,
             ios, android, geo, utm_source, utm_medium, utm_campaign, utm_term, utm_content,
-            ref_param, comments, folder_id, created_by, created_at, updated_at
-        ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36,?37)",
+            ref_param, comments, folder_id, created_by, created_at, updated_at, splash_override
+        ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36,?37,?38)",
         crate::dbapi::params![
             l.id, l.workspace_id, l.domain, l.key, l.url, l.title, l.description, l.image, l.video,
             l.proxy as i64, l.rewrite as i64, l.archived as i64, l.expires_at, l.expired_url, l.password_hash, l.max_clicks,
             l.clicks, l.leads, l.sales, l.sale_amount, l.last_clicked_at, l.track_conversion as i64, l.do_index as i64,
             l.ios, l.android, l.geo, l.utm_source, l.utm_medium, l.utm_campaign, l.utm_term, l.utm_content,
-            l.ref_param, l.comments, l.folder_id, l.created_by, l.created_at, l.updated_at
+            l.ref_param, l.comments, l.folder_id, l.created_by, l.created_at, l.updated_at, l.splash_override
         ],
     )?;
     Ok(())
@@ -1057,14 +1074,14 @@ fn update_link_row(tx: &crate::dbapi::Transaction, l: &Link) -> crate::dbapi::Re
             proxy=?9, rewrite=?10, expires_at=?11, expired_url=?12, password_hash=?13, max_clicks=?14,
             track_conversion=?15, do_index=?16, ios=?17, android=?18, geo=?19, utm_source=?20,
             utm_medium=?21, utm_campaign=?22, utm_term=?23, utm_content=?24, ref_param=?25, comments=?26,
-            folder_id=?27, updated_at=?28
-         WHERE id=?1 AND workspace_id=?29",
+            folder_id=?27, splash_override=?28, updated_at=?29
+         WHERE id=?1 AND workspace_id=?30",
         crate::dbapi::params![
             l.id, l.domain, l.key, l.url, l.title, l.description, l.image, l.video,
             l.proxy as i64, l.rewrite as i64, l.expires_at, l.expired_url, l.password_hash, l.max_clicks,
             l.track_conversion as i64, l.do_index as i64, l.ios, l.android, l.geo, l.utm_source,
             l.utm_medium, l.utm_campaign, l.utm_term, l.utm_content, l.ref_param, l.comments,
-            l.folder_id, l.updated_at, l.workspace_id
+            l.folder_id, l.splash_override, l.updated_at, l.workspace_id
         ],
     )?;
     Ok(())
@@ -1190,6 +1207,7 @@ async fn builder_context(
         "scheme": scheme,
         "key_rule": key_rule,
         "key_rule_pattern": key_rule_pattern,
+        "splash_default": crate::db::workspace_splash(&state.db, &cx.ws.id).enabled,
     })
 }
 

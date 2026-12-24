@@ -70,6 +70,21 @@
           </label>
 
           <div class="flex flex-col gap-2">
+            <details class="opt-details" data-panel="splash" {% if values.splash_mode == 'on' or values.splash_mode == 'off' %}open{% endif %}>
+              <summary>
+                <span class="sum-left">{{ icons.icon("image") }} Splash screen</span>
+                <span class="flex items-center gap-2">{% if values.splash_mode == 'on' %}<span class="badge badge-blue">Always on</span>{% elif values.splash_mode == 'off' %}<span class="badge badge-gray">Off</span>{% elif splash_default %}<span class="badge badge-green">Workspace default: on</span>{% else %}<span class="badge badge-gray">Workspace default: off</span>{% endif %}{{ icons.icon("chevron-down", "chev") }}</span>
+              </summary>
+              <div class="opt-body">
+                <label class="label" for="lb-splash-mode">Splash screen for this link</label>
+                <select class="select sm" id="lb-splash-mode" name="splash_mode">
+                  <option value="inherit" {% if not values.splash_mode or values.splash_mode == 'inherit' %}selected{% endif %}>Use workspace default ({{ 'on' if splash_default else 'off' }})</option>
+                  <option value="on" {% if values.splash_mode == 'on' %}selected{% endif %}>Always show splash screen</option>
+                  <option value="off" {% if values.splash_mode == 'off' %}selected{% endif %}>Never show splash screen</option>
+                </select>
+                <p class="hint">The workspace splash design and global switch are managed in <a class="link" href="/{{ ws.slug }}/settings#splash">Settings → General → Splash screen</a>. Override it here for this link only.</p>
+              </div>
+            </details>
             <details class="opt-details" data-panel="utm" {% if values.utm_source or values.utm_medium or values.utm_campaign or values.utm_term or values.utm_content or values.ref_param %}open{% endif %}>
               <summary>
                 <span class="sum-left">{{ icons.icon("utm") }} UTM parameters</span>

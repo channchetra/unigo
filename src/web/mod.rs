@@ -35,7 +35,7 @@ pub struct AppState {
     pub kv: Arc<Kv>,
     pub env: Environment<'static>,
     pub http: reqwest::Client,
-    pub geoip: Option<GeoIpBlocks>,
+    pub geoip: parking_lot::RwLock<Option<GeoIpBlocks>>,
     pub resolver: hickory_resolver::TokioResolver,
     pub started_at: i64,
 }
@@ -113,6 +113,9 @@ pub fn router(state: SharedState) -> Router {
         .route("/{ws}/utm/{id}/delete", post(taxonomy::utm_delete))
         // ── workspace settings ──
         .route("/{ws}/settings", get(settings::general_page).post(settings::general_update))
+        .route("/{ws}/settings/splash", post(settings::splash_update))
+        .route("/{ws}/settings/geoip/update", post(settings::geoip_update))
+        .route("/{ws}/settings/backup/run", post(settings::backup_run))
         .route("/{ws}/settings/delete", post(settings::workspace_delete))
         .route("/{ws}/settings/members", get(members::members_page))
         .route("/{ws}/settings/members/invite", post(members::invite_create))

@@ -1,0 +1,73 @@
+{% extends "layout/public.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}{{ title }} · {{ workspace_name }}{% endblock %}
+{% block head %}
+<meta http-equiv="refresh" content="{{ countdown }};url={{ destination }}">
+{% endblock %}
+{% block body_class %}splash-body{% endblock %}
+{% block content %}
+<main class="splash-page" data-splash data-destination="{{ destination }}" data-countdown="{{ countdown }}" style="--splash-bg: {{ bg_color }}; --splash-accent: {{ accent_color }};">
+  {% if bg_image_url %}<div class="splash-bg-image" style="background-image:url('{{ bg_image_url }}')"></div>{% endif %}
+  <div class="splash-content">
+    <header class="splash-top">
+      <div class="splash-brand">
+        {% if logo_url %}
+        <img src="{{ logo_url }}" alt="{{ workspace_name }}" class="splash-logo">
+        {% else %}
+        <span class="brand-mark splash-brand-mark"><img src="/assets/favicon.svg" alt="" width="38" height="38"></span>
+        {% endif %}
+        <span class="splash-workspace">{{ workspace_name }}</span>
+      </div>
+      {% if right_logo_url %}
+      <div class="splash-seal"><img src="{{ right_logo_url }}" alt="{{ workspace_name }}"></div>
+      {% endif %}
+    </header>
+
+    <section class="splash-center">
+      <div class="splash-kicker">{{ icons.icon("shield-check") }} Secure redirect</div>
+      <h1 class="splash-title">{{ title }}</h1>
+      <p class="splash-sub">{{ subtitle }}</p>
+      <div class="splash-url">
+        <span class="splash-lock">{{ icons.icon("lock") }}</span>
+        <span class="splash-url-text">{{ short_display }}</span>
+      </div>
+      <div class="splash-count">Continuing to <strong>{{ destination_host }}</strong> in <strong data-splash-count>{{ countdown }}</strong> second{{ '' if countdown == 1 else 's' }}</div>
+      <div class="splash-progress"><span data-splash-progress></span></div>
+      <a class="btn splash-btn" id="splash-continue" href="{{ destination }}">{{ button_text }} {{ icons.icon("arrow-right") }}</a>
+    </section>
+
+    <footer class="splash-foot">Powered by UniGo &middot; {{ workspace_name }}</footer>
+  </div>
+</main>
+<script>
+(function () {
+  var root = document.querySelector('[data-splash]');
+  if (!root) return;
+  var destination = root.getAttribute('data-destination');
+  var total = Math.max(0, parseInt(root.getAttribute('data-countdown') || '4', 10) || 0);
+  var countEl = root.querySelector('[data-splash-count]');
+  var barEl = root.querySelector('[data-splash-progress]');
+  var remaining = total;
+  function paint() {
+    if (countEl) countEl.textContent = String(Math.max(0, remaining));
+    if (barEl) {
+      var pct = total > 0 ? ((total - remaining) / total) * 100 : 100;
+      barEl.style.width = Math.max(0, Math.min(100, pct)) + '%';
+    }
+  }
+  paint();
+  if (!destination) return;
+  var timer = setInterval(function () {
+    remaining -= 1;
+    if (remaining <= 0) {
+      remaining = 0;
+      paint();
+      clearInterval(timer);
+      window.location.replace(destination);
+      return;
+    }
+    paint();
+  }, 1000);
+})();
+</script>
+{% endblock %}

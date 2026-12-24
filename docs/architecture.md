@@ -359,15 +359,17 @@ input ──▶ normalizer ──▶ ParsedRow[] ──▶ per-row validation/cr
 ### 6.6 GeoIP pipeline (ipverse/geo-ip-blocks)
 
 ```
-ipverse/geo-ip-blocks (pinned commit)
+ipverse/geo-ip-blocks (build ref or nightly master.zip)
    country/<cc>/<cc>-ipv4.txt, <cc>-ipv6.txt
         │  build time: scripts/fetch-geoip.sh / Docker build stage
         │  `unigo geoip-build <country-dir> <out-file>`
+        │  runtime: Settings → Maintenance or nightly scheduler
+        │  fetch zip → parse in memory → finish_build()
         ▼
  compressed binary index  UNIGEO01  (sorted ranges, 10 B per IPv4 + 34 B per IPv6 prefix)
-        │  baked into image at /usr/share/unigo/geoip/ipverse.bin
+        │  baked into image and/or persisted at <data>/geoip/ipverse.bin
         ▼
- start-up: load into Vec<Block4> / Vec<Block6> (in-memory, read-only)
+ start-up: load into Vec<Block4> / Vec<Block6> under RwLock
         ▼
  redirect: IP → binary search (partition_point) → ISO country code
 ```
@@ -378,8 +380,9 @@ ipverse/geo-ip-blocks (pinned commit)
   compilation so binary search is always sound.
 - IPv4-mapped IPv6 addresses use the IPv4 table.
 - Rebuild to refresh: `GEOIP_REF=<commit> sh scripts/fetch-geoip.sh` or
-  `docker build --build-arg GEOIP_REF=<commit>`; alternatively mount a compiled
-  `ipverse.bin` and set `UNIGO_GEOIP_FILE`.
+  `docker build --build-arg GEOIP_REF=<commit>`; runtime updates also fetch the
+  latest master archive nightly (or via Settings → Maintenance) and hot-swap it
+  under the `RwLock`, persisting to `<UNIGO_DATA_DIR>/geoip/ipverse.bin`.
 - No MaxMind license, no external lookup service, no network calls at request
   time.
 
@@ -643,7 +646,7 @@ tests/e2e.mjs      Zero-dependency Node E2E suite
   patterns, invalid rules), redirect URL merging, targeting, metatags, KV
   fallback and URL masking, importer CSV parsing + Google Sheets URL
   conversion/SSRF validation, GeoIP build/load/lookup + overlap handling.
-- **End-to-end suite (91 checks, `tests/e2e.mjs`)** run against four storage
+- **End-to-end suite (92 checks, `tests/e2e.mjs`)** run against four storage
   topologies:
   1. Local libSQL embedded file (default single-node stack).
   2. Remote libSQL (`sqld`) direct instance.
@@ -668,7 +671,7 @@ tests/e2e.mjs      Zero-dependency Node E2E suite
 | Click queue | Events are durable in Valkey AOF; if Valkey is lost before flush, unflushed events are lost (clicks counter on links is updated synchronously before enqueue, events may lag). |
 | Webhooks | At-most-once per event with 8 s timeout; no automatic retry queue (failures are logged; auto-disable after 15 consecutive failures). Receivers should be idempotent using `X-Unigo-Delivery`. |
 | Import | 5000 rows, 8 MB file/fetch, 64 MB expanded zip; one source per request; Google Sheet must be link-shared or published; no OAuth for private sheets. |
-| GeoIP | Country-level only from ipverse blocks; city/region depend on proxy headers. Dataset is static until image rebuild/`GEOIP_REF` refresh. |
+| GeoIP | Country-level only from ipverse blocks; city/region depend on proxy headers. Dataset refreshes nightly (or manually) from ipverse at runtime and persists in the data volume. |
 | Metadata fetch | Fetches user-provided URLs for previews; restrict network egress if untrusted users can create links. |
 | Search | Case-insensitive `LIKE` search; suitable for typical workspace sizes. |
 
