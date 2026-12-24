@@ -384,6 +384,9 @@ await test("landing page renders with embedded CSS/JS version params", async () 
   const html = await text(res);
   includes(html, "Short links,");
   includes(html, "Supercharge every click");
+  includes(html, "Latest updates");
+  includes(html, "New in UniGo.");
+  notIncludes(html, 'class="hero-pill');
   includes(html, "/assets/css/app.css?v=");
 });
 
@@ -641,6 +644,28 @@ await test("REST API: folders listing, folder name assignment and keyRule overri
   eq(patched.folder, null);
   await anon.del(`/api/v1/links/${link.id}`, { headers: apiAuth(apiToken) });
   await ada.post(`/${ws}/folders/${folder.id}/delete`, { headers: HX });
+});
+
+await test("dashboard API reference documents all endpoints and sidebar shows All features", async () => {
+  const res = await ada.get(`/${ws}/settings/api`);
+  eq(res.status, 200);
+  const html = await text(res);
+  includes(html, "API Reference");
+  includes(html, "Authentication &amp; scopes");
+  includes(html, "/api/v1/links");
+  includes(html, "/api/v1/folders");
+  includes(html, "/api/v1/domains");
+  includes(html, "/api/v1/analytics");
+  includes(html, "/api/track/lead");
+  includes(html, "/api/track/sale");
+  includes(html, "/api/qr/{link_id}");
+  includes(html, "keyRule");
+  includes(html, "folderId");
+  includes(html, "All features");
+  notIncludes(html, "Free · All features");
+  const tokensHtml = await text(await ada.get(`/${ws}/settings/tokens`));
+  includes(tokensHtml, "API reference");
+  includes(tokensHtml, `/api/v1/folders`);
 });
 
 await test("PATCH updates title and tags", async () => {
@@ -1129,6 +1154,12 @@ await test("edit verified/added domain settings and rename domain (links move, r
   const modal = await text(editPage);
   includes(modal, "Edit domain");
   includes(modal, `value="${customDomainSlug}"`);
+  includes(modal, "DNS records");
+  includes(modal, "TXT");
+  includes(modal, "CNAME");
+  includes(modal, `_unigo.${customDomainSlug}`);
+  includes(modal, "unigo-verify=");
+  includes(modal, `data-copy="${customDomainSlug}"`);
   const renamedSlug = `renamed-${suffix}.test`;
   const rename = await ada.post(`/${ws}/domains/${customDomainId}/update`, {
     form: { slug: renamedSlug, not_found_url: "https://example.com/404", expired_url: "" },
@@ -1540,9 +1571,9 @@ await test("archive & restore link toggles list membership", async () => {
 
 // ───────────────────────────── 11. Free edition ─────────────────────────────
 
-section("11. Free edition — every feature unlocked");
+section("11. Feature completeness — every feature unlocked");
 
-await test("landing page presents the free edition with no pricing or plans", async () => {
+await test("landing page presents all features with no pricing or plans", async () => {
   const res = await anon.get("/");
   eq(res.status, 200);
   const html = await text(res);
@@ -1561,8 +1592,9 @@ await test("billing routes no longer exist", async () => {
   const post = await ada.post(`/${ws}/settings/billing/plan`, { form: { plan: "free" }, headers: HX });
   assert(post.status === 404 || post.status === 405, `unexpected status ${post.status}`);
   const settings = await text(await ada.get(`/${ws}/settings`));
-  includes(settings, "Free");
-  includes(settings, "all features included");
+  includes(settings, "All features");
+  includes(settings, "included, no limits");
+  notIncludes(settings, "Free");
   notIncludes(settings, "Billing");
 });
 
@@ -1574,7 +1606,8 @@ await test("no plan limits: more than five tags can be created", async () => {
   }
   const page = await text(await ada.get(`/${ws}/tags`));
   includes(page, `free-tag-5-${suffix}`);
-  includes(page, "Free · All features");
+  includes(page, "All features");
+  notIncludes(page, "Free · All features");
   notIncludes(page, "/settings/billing");
 });
 

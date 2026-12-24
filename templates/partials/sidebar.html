@@ -86,6 +86,7 @@
         <div class="nav-group">
           <div class="nav-group-label">Developer</div>
           <a class="nav-item {% if active_nav == 'settings_tokens' %}active{% endif %}" href="/{{ ws.slug }}/settings/tokens">{{ icons.icon("key") }} API Keys</a>
+          <a class="nav-item {% if active_nav == 'settings_api' %}active{% endif %}" href="/{{ ws.slug }}/settings/api">{{ icons.icon("code") }} API Reference</a>
           <a class="nav-item {% if active_nav == 'settings_webhooks' %}active{% endif %}" href="/{{ ws.slug }}/settings/webhooks">{{ icons.icon("webhook") }} Webhooks</a>
         </div>
       {% elif nav_area == 'userSettings' %}
@@ -133,7 +134,7 @@
     <div class="panel-bottom">
       <div class="usage-card">
         <div class="usage-top">
-          <span class="usage-plan"><span class="dot"></span>Free · All features</span>
+          <span class="usage-plan"><span class="dot"></span>All features</span>
           <span class="usage-nums">{{ usage.links|num }} {{ usage.links|plural("link") }}</span>
         </div>
         <div class="usage-mini">

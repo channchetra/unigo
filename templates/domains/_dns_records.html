@@ -1,0 +1,32 @@
+<div class="dns-records">
+  <div class="dns-record">
+    <span class="dns-type">TXT</span>
+    <div class="dns-fields">
+      <div class="dns-field">
+        <span class="dns-field-label">Name</span>
+        <code class="dns-field-value" title="_unigo.{{ dns_slug }}">_unigo.{{ dns_slug }}</code>
+        <button type="button" class="copy-btn" data-copy="_unigo.{{ dns_slug }}" data-copy-msg="TXT record name copied" aria-label="Copy TXT record name" title="Copy TXT record name">{{ icons.icon("copy") }}</button>
+      </div>
+      <div class="dns-field">
+        <span class="dns-field-label">Value</span>
+        <code class="dns-field-value" title="unigo-verify={{ dns_token }}">unigo-verify={{ dns_token }}</code>
+        <button type="button" class="copy-btn" data-copy="unigo-verify={{ dns_token }}" data-copy-msg="TXT record value copied" aria-label="Copy TXT value" title="Copy TXT value">{{ icons.icon("copy") }}</button>
+      </div>
+    </div>
+  </div>
+  <div class="dns-record">
+    <span class="dns-type">CNAME</span>
+    <div class="dns-fields">
+      <div class="dns-field">
+        <span class="dns-field-label">Name</span>
+        <code class="dns-field-value" title="{{ dns_slug }}">{{ dns_slug }}</code>
+        <button type="button" class="copy-btn" data-copy="{{ dns_slug }}" data-copy-msg="Domain name copied" aria-label="Copy CNAME name" title="Copy CNAME name">{{ icons.icon("copy") }}</button>
+      </div>
+      <div class="dns-field">
+        <span class="dns-field-label">Target</span>
+        <code class="dns-field-value" title="{{ dns_cname }}">{{ dns_cname }}</code>
+        <button type="button" class="copy-btn" data-copy="{{ dns_cname }}" data-copy-msg="CNAME target copied" aria-label="Copy CNAME target" title="Copy CNAME target">{{ icons.icon("copy") }}</button>
+      </div>
+    </div>
+  </div>
+</div>

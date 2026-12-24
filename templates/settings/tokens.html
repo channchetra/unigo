@@ -3,6 +3,7 @@
 {% block title %}API Keys · {{ ws.name }}{% endblock %}
 {% block topbar_left %}<span class="topbar-title">API Keys</span>{% endblock %}
 {% block topbar_actions %}
+<a class="btn btn-secondary btn-sm" href="/{{ ws.slug }}/settings/api">{{ icons.icon("code") }} API reference</a>
 {% if is_manager %}
 <button type="button" class="btn btn-primary btn-sm" hx-get="/{{ ws.slug }}/settings/tokens/new" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("plus") }} Create API key</button>
 {% endif %}
@@ -114,12 +115,14 @@ curl -X POST {{ app_url }}/api/track/sale \
           <tr><td><span class="badge badge-green">GET</span></td><td class="font-mono text-xs">/api/v1/links/{id}</td><td><span class="scope-chip">links.read</span></td><td>Retrieve a link</td></tr>
           <tr><td><span class="badge badge-amber">PATCH</span></td><td class="font-mono text-xs">/api/v1/links/{id}</td><td><span class="scope-chip">links.write</span></td><td>Update a link (partial JSON)</td></tr>
           <tr><td><span class="badge badge-red">DELETE</span></td><td class="font-mono text-xs">/api/v1/links/{id}</td><td><span class="scope-chip">links.write</span></td><td>Delete a link</td></tr>
+          <tr><td><span class="badge badge-green">GET</span></td><td class="font-mono text-xs">/api/v1/folders</td><td><span class="scope-chip">links.read</span></td><td>List workspace folders</td></tr>
           <tr><td><span class="badge badge-green">GET</span></td><td class="font-mono text-xs">/api/v1/domains</td><td><span class="scope-chip">domains.read</span></td><td>List custom domains</td></tr>
           <tr><td><span class="badge badge-blue">POST</span></td><td class="font-mono text-xs">/api/v1/domains</td><td><span class="scope-chip">domains.write</span></td><td>Add a custom domain</td></tr>
           <tr><td><span class="badge badge-green">GET</span></td><td class="font-mono text-xs">/api/v1/analytics</td><td><span class="scope-chip">analytics.read</span></td><td>Clicks, timeseries &amp; breakdowns</td></tr>
         </tbody>
       </table>
     </div>
+    <div class="form-info mt-4">{{ icons.icon("code") }} <span>The complete API reference — every endpoint, parameter, scope, response field and example — is available at <a class="link" href="/{{ ws.slug }}/settings/api">Settings → API Reference</a>.</span></div>
   </div>
 </div>
 {% endblock %}

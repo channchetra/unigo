@@ -239,6 +239,21 @@ pub async fn tokens_page(
     render_app(&state, &headers, &cx, "workspaceSettings", "API Keys", "settings/tokens.html", extra)
 }
 
+pub async fn api_reference_page(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+    Path(slug): Path<String>,
+) -> AppResult<Response> {
+    let cx = require_ws(&state, &headers, &slug, &format!("/{slug}/settings/api"))?;
+    let extra = json!({
+        "active_nav": "settings_api",
+        "is_manager": cx.role.can_manage(),
+        "app_url": app_url(&state, &headers),
+        "cname_target": host_without_port(&state.config.default_domain),
+    });
+    render_app(&state, &headers, &cx, "workspaceSettings", "API Reference", "settings/api_reference.html", extra)
+}
+
 pub async fn token_new_modal(
     State(state): State<SharedState>,
     headers: HeaderMap,

@@ -13,6 +13,7 @@
       <a href="#features">Features</a>
       <a href="#analytics">Analytics</a>
       <a href="#targeting">Targeting</a>
+      <a href="#updates">Updates</a>
       <a href="#free">Free</a>
       <a href="#faq">FAQ</a>
     </nav>
@@ -34,11 +35,6 @@
 
 <section class="hero">
   <div class="hero-inner">
-    <span class="hero-pill rise">
-      <span class="pill-tag">New</span>
-      Self-hosted link attribution with conversion tracking
-      {{ icons.icon("arrow-right") }}
-    </span>
     <h1 class="rise rise-1">Short links,<span class="grad">supercharged.</span></h1>
     <p class="hero-sub rise rise-2">UniGo is the modern, self-hosted link attribution platform for branded short links, real-time analytics and conversion tracking — running on your own infrastructure with zero external dependencies.</p>
     <div class="hero-cta rise rise-3">
@@ -229,7 +225,7 @@ curl -X POST {{ app_url }}/api/track/sale \
     <div class="bento-card span-6">
       <span class="bento-icon">{{ icons.icon("terminal") }}</span>
       <h3>Developer-first API &amp; webhooks</h3>
-      <p>Scoped API keys, a clean REST API for links, domains and analytics, plus signed webhooks for link, lead and sale events.</p>
+      <p>Scoped API keys, a complete REST API for links, folders, domains and analytics, plus signed webhooks for link, lead and sale events.</p>
       <div class="bento-visual">
         <div class="mini-code"><span class="c3"># Create a short link</span>
 curl -X POST {{ app_url }}/api/v1/links \
@@ -266,6 +262,36 @@ curl -X POST {{ app_url }}/api/v1/links \
         </div>
       </div>
     </div>
+  </div>
+</section>
+
+<section class="section section-tight" id="updates">
+  <div class="section-head">
+    <span class="eyebrow">{{ icons.icon("sparkles") }} Latest updates</span>
+    <h2>New in UniGo.</h2>
+    <p>Fresh improvements shipped to your self-hosted instance - no migration steps or extra services required.</p>
+  </div>
+  <div class="updates-grid">
+    <article class="update-card">
+      <div class="update-top"><span class="update-tag">{{ icons.icon("code") }} API</span><span class="update-date">Dec 24, 2026</span></div>
+      <h3>Full API reference inside your dashboard</h3>
+      <p>Settings → API Reference now documents every endpoint, field, scope, response and copy-ready example. New <code>/api/v1/folders</code>, folder-by-name assignment and per-request <code>keyRule</code> make link automation simpler.</p>
+    </article>
+    <article class="update-card">
+      <div class="update-top"><span class="update-tag">{{ icons.icon("globe") }} Domains</span><span class="update-date">Dec 24, 2026</span></div>
+      <h3>Edit, rename and re-copy domain DNS</h3>
+      <p>Update custom domain names or error redirect settings in one modal. Renaming moves links automatically, while TXT and CNAME records stay visible with one-click copy in the domain list and edit modal.</p>
+    </article>
+    <article class="update-card">
+      <div class="update-top"><span class="update-tag">{{ icons.icon("shuffle") }} Key rules</span><span class="update-date">Dec 24, 2026</span></div>
+      <h3>Mixed random key blocks</h3>
+      <p>Shape generated keys with patterns like <code>xx##-x##x</code>, <code>xxxx-####</code> or full-random <code>zzzz-zzzz</code> - applied consistently in the link builder, API creation and imports.</p>
+    </article>
+    <article class="update-card">
+      <div class="update-top"><span class="update-tag">{{ icons.icon("layers") }} Interface</span><span class="update-date">Dec 24, 2026</span></div>
+      <h3>Cleaner selects and faster link tools</h3>
+      <p>New custom dropdowns across analytics filters, the link builder and forms bring clearer spacing, keyboard navigation and a consistent look in every workspace.</p>
+    </article>
   </div>
 </section>
 
@@ -509,6 +535,7 @@ curl -X POST {{ app_url }}/api/v1/links \
       <div class="footer-col">
         <h4>Resources</h4>
         <a href="#analytics">Analytics preview</a>
+        <a href="#updates">Latest updates</a>
         <a href="#faq">How it works</a>
         <a href="#free">Why it's free</a>
       </div>

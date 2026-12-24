@@ -80,7 +80,7 @@ The UX/UI is modelled on [Dub](https://github.com/dubinc/dub) (`dub.link`), whil
 
 ### Library & developer tools
 - **Tags** with 11 colours, **Folders**, **UTM Templates** (unlimited)
-- **REST API** + **random-key endpoint** (`/links/random-key`) that generates unique keys from the workspace rule
+- **REST API** + **random-key endpoint** (`/links/random-key`) that generates unique keys from the workspace rule; a complete **API Reference** is built into the dashboard under Settings → API Reference (all endpoints, scopes, fields, response shapes and copy-ready examples)
 - **API Keys** with scopes (`links.read`, `links.write`, `domains.read`, `domains.write`, `analytics.read`), expiry and SHA-256 hashed storage
 - **Webhooks** for `link.created`, `link.updated`, `link.deleted`, `link.clicked`, `lead.created`, `sale.created` with HMAC-SHA256 signatures (`X-Unigo-Signature: sha256=…`), delivery logs and auto-disable after repeated failures
 - Account settings: profile, password change (signs out other sessions), groups, workspaces, theme
@@ -97,6 +97,8 @@ The UX/UI is modelled on [Dub](https://github.com/dubinc/dub) (`dub.link`), whil
   ```
 
 ### REST API (v1)
+
+Full documentation is also available inside the dashboard at **Settings → API Reference** (`/{workspace}/settings/api`), including authentication, scopes, every request field, response shapes and copy-ready examples.
 Bearer token authentication (`Authorization: Bearer unigo_…`), scoped per key:
 
 | Method | Endpoint | Scope | Description |
@@ -371,7 +373,7 @@ With the Docker Compose stack running:
 node tests/e2e.mjs
 ```
 
-The suite has **90 checks** covering registration/login/sessions, API keys & scopes, REST CRUD, redirector behaviour (UTM/query merging, attribution, no-track, bots, geo/device targeting, cloaking, OG proxy), password/expiry/click-limit controls, Valkey click pipeline, analytics/events/conversions, **GeoIP from ipverse blocks** (including overriding proxy country headers and fallback), QR codes, metadata fetching, custom domains via Host routing, tags/folders/UTM templates, builder form flows, **random key rules** (range/pattern across builder, random-key API, API creation and import), CSV export/import, **CSV file upload, `.xlsx` upload and Google Sheets import** (allowlist validation + mock server flow), the free edition (no pricing/billing routes, no tag limits), members/invites/roles, **groups & multi-workspace access**, workspaces, signed webhooks (HMAC), account settings, password change and logout.
+The suite has **91 checks** covering registration/login/sessions, API keys & scopes, REST CRUD, redirector behaviour (UTM/query merging, attribution, no-track, bots, geo/device targeting, cloaking, OG proxy), password/expiry/click-limit controls, Valkey click pipeline, analytics/events/conversions, **GeoIP from ipverse blocks** (including overriding proxy country headers and fallback), QR codes, metadata fetching, custom domains via Host routing, tags/folders/UTM templates, builder form flows, **random key rules** (range/pattern across builder, random-key API, API creation and import), CSV export/import, **CSV file upload, `.xlsx` upload and Google Sheets import** (allowlist validation + mock server flow), the free edition (no pricing/billing routes, no tag limits), members/invites/roles, **groups & multi-workspace access**, workspaces, signed webhooks (HMAC), account settings, password change and logout.
 
 A separate suite, `tests/signups-disabled.mjs`, verifies first-admin bootstrap (registering the first admin with `UNIGO_DISABLE_SIGNUPS=1` on an empty database), that public signup closes right after, and that pending workspace invites still allow invite-only registration. See [docs/deployment.md](docs/deployment.md#lock-down-registration-and-first-admin-bootstrap).
 

@@ -263,13 +263,20 @@ pub async fn domain_edit_modal(
         "id": domain.id,
         "slug": domain.slug,
         "current_slug": domain.slug,
+        "verified": domain.verified,
+        "verification_token": domain.verification_token,
         "not_found_url": domain.not_found_url.clone().unwrap_or_default(),
         "expired_url": domain.expired_url.clone().unwrap_or_default(),
     });
     render_partial(
         &state,
         "modals/domain_edit.html",
-        json!({ "values": values, "error": null, "ws": cx.ws }),
+        json!({
+            "values": values,
+            "error": null,
+            "ws": cx.ws,
+            "cname_target": host_without_port(&state.config.default_domain),
+        }),
     )
 }
 
@@ -348,13 +355,20 @@ pub async fn domain_update(
             "id": domain.id,
             "slug": slug_raw,
             "current_slug": domain.slug,
+            "verified": domain.verified,
+            "verification_token": domain.verification_token,
             "not_found_url": not_found_raw.unwrap_or_default(),
             "expired_url": expired_raw.unwrap_or_default(),
         });
         return render_partial(
             &state,
             "modals/domain_edit.html",
-            json!({ "values": values, "error": errors.join(" "), "ws": cx.ws }),
+            json!({
+                "values": values,
+                "error": errors.join(" "),
+                "ws": cx.ws,
+                "cname_target": host_without_port(&state.config.default_domain),
+            }),
         );
     }
     let message = if slug_changed {

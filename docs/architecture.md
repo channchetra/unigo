@@ -271,8 +271,9 @@ Shutdown flushes remaining queued events.
   and adding domains; `/api/v1/analytics` exposes aggregated analytics. Domain
   verification/edit/primary/delete, archive/restore, folder/tag/UTM CRUD,
   imports/exports, webhooks/API keys and member/group/workspace settings remain
-  session-authenticated dashboard routes (see README API coverage notes). QR
-  codes: `/api/qr/{link_id}` (SVG/PNG, colors, size).
+  session-authenticated dashboard routes (see README API coverage notes). The
+  full REST reference is rendered in the dashboard at `/settings/api` (API
+  Reference in Settings). QR codes: `/api/qr/{link_id}` (SVG/PNG, colors, size).
 - Conversions: `GET|POST /api/track/lead` and `/api/track/sale` (CORS enabled)
   look up the click, update link counters, write `conversions`, and dispatch
   signed webhooks.
@@ -642,7 +643,7 @@ tests/e2e.mjs      Zero-dependency Node E2E suite
   patterns, invalid rules), redirect URL merging, targeting, metatags, KV
   fallback and URL masking, importer CSV parsing + Google Sheets URL
   conversion/SSRF validation, GeoIP build/load/lookup + overlap handling.
-- **End-to-end suite (90 checks, `tests/e2e.mjs`)** run against four storage
+- **End-to-end suite (91 checks, `tests/e2e.mjs`)** run against four storage
   topologies:
   1. Local libSQL embedded file (default single-node stack).
   2. Remote libSQL (`sqld`) direct instance.

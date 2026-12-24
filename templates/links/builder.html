@@ -34,14 +34,14 @@
 
           <div>
             <label class="label" for="lb-key">Short link</label>
-            <div class="flex gap-2 items-stretch">
-              <div class="input-group key-group grow">
-                <select name="domain" data-domain-select aria-label="Domain">
+            <div class="shortlink-row">
+              <div class="shortlink-domain">
+                <select class="select" name="domain" data-domain-select aria-label="Domain">
                   {% for d in domains %}<option value="{{ d }}" {% if values.domain == d %}selected{% endif %}>{{ d }}</option>{% endfor %}
                 </select>
-                <input name="key" id="lb-key" type="text" value="{{ values.key }}" placeholder="auto" autocomplete="off" spellcheck="false" aria-label="Short link key" style="font-family: var(--font-mono); font-size: 12.5px">
               </div>
-              <button type="button" class="btn btn-secondary btn-icon" style="height:38px;width:38px" data-random-key title="Generate a random key" aria-label="Generate a random key">{{ icons.icon("shuffle") }}</button>
+              <input class="input mono shortlink-key" name="key" id="lb-key" type="text" value="{{ values.key }}" placeholder="auto" autocomplete="off" spellcheck="false" aria-label="Short link key">
+              <button type="button" class="btn btn-secondary btn-icon shortlink-shuffle" data-random-key title="Generate a random key" aria-label="Generate a random key">{{ icons.icon("shuffle") }}</button>
             </div>
             <p class="hint">Letters, numbers, dashes and slashes are allowed. {% if key_rule %}Random keys follow the workspace rule {% if key_rule_pattern %}<code class="font-mono">{{ key_rule }}</code> (letters = full-random letter/digit, <code class="font-mono">#</code> = digit){% else %}<code class="font-mono">{{ key_rule }}</code>{% endif %}.{% else %}Random keys default to 7 characters.{% endif %} <a class="link" href="/{{ ws.slug }}/settings">Change rule</a></p>
           </div>

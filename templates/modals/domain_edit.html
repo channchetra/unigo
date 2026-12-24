@@ -16,6 +16,17 @@
           <input class="input mono" id="dom-slug" name="slug" value="{{ values.slug }}" placeholder="go.example.com" required autocomplete="off" spellcheck="false" autofocus>
           <p class="hint">Changing the domain moves all of its links to the new hostname. The new domain must be verified again, and links on the old domain will stop working.</p>
         </div>
+        <div class="dns-box">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="dns-box-title">DNS records <span class="text-xs text-subtle" style="font-weight:400">· for {{ values.current_slug or values.slug }}</span></div>
+            {% if values.verified %}<span class="badge badge-green">{{ icons.icon("check") }} Active</span>{% else %}<span class="badge badge-amber">{{ icons.icon("clock") }} Pending DNS</span>{% endif %}
+          </div>
+          {% set dns_slug = values.current_slug or values.slug %}
+          {% set dns_token = values.verification_token %}
+          {% set dns_cname = cname_target %}
+          {% include "domains/_dns_records.html" %}
+          <div class="text-xs text-subtle">Use either a CNAME (subdomains) or an A/AAAA/ALIAS record (apex/root) at the domain itself - never both. The TXT record lives at _unigo.&lt;domain&gt;.{% if values.verified %} Keep these records for reference if you re-verify or change DNS providers; renaming creates new records and requires verification again.{% else %} Add these records at your DNS provider, then Verify from the Domains page.{% endif %}</div>
+        </div>
         <div class="divider"></div>
         <div class="field">
           <label class="label" for="dom-nf">Redirect missing links to</label>

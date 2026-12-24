@@ -1,0 +1,543 @@
+{% extends "layout/app.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}API Reference · {{ ws.name }}{% endblock %}
+{% block topbar_left %}<span class="topbar-title">API Reference</span>{% endblock %}
+{% block topbar_actions %}
+<a class="btn btn-secondary btn-sm" href="/{{ ws.slug }}/settings/tokens">{{ icons.icon("key") }} API keys</a>
+{% if is_manager %}
+<button type="button" class="btn btn-primary btn-sm" hx-get="/{{ ws.slug }}/settings/tokens/new" hx-target="#modal-root" hx-swap="innerHTML">{{ icons.icon("plus") }} Create API key</button>
+{% endif %}
+{% endblock %}
+{% block content %}
+<div class="page-head" style="margin-top:2px">
+  <div>
+    <h1>API Reference</h1>
+    <p class="sub">Complete REST API documentation for this workspace — authentication, scopes, every endpoint, request fields, response shapes and copy-ready examples.</p>
+  </div>
+</div>
+
+<div class="api-layout">
+  <aside class="api-toc card card-pad" aria-label="API reference contents">
+    <div class="toc-label">On this page</div>
+    <a href="#api-overview">Overview</a>
+    <a href="#api-auth">Authentication &amp; scopes</a>
+    <a href="#api-errors">Errors &amp; conventions</a>
+    <a href="#api-links">Links</a>
+    <a href="#api-folders">Folders</a>
+    <a href="#api-domains">Domains</a>
+    <a href="#api-analytics">Analytics</a>
+    <a href="#api-conversions">Conversions</a>
+    <a href="#api-qr">QR codes</a>
+    <a href="#api-public">Public helpers</a>
+    <a href="#api-webhooks">Webhooks</a>
+  </aside>
+
+  <div class="api-content">
+    <section class="settings-card api-section" id="api-overview">
+      <div class="api-section-head">
+        <div>
+          <h2>{{ icons.icon("code") }} Overview</h2>
+          <p class="desc">UniGo exposes a JSON REST API for links, folders, custom domains and analytics, plus public endpoints for conversion tracking and QR codes.</p>
+        </div>
+        <span class="badge badge-green">v1</span>
+      </div>
+      <div class="api-base">
+        <div>
+          <div class="section-label" style="margin-bottom:2px"><span>Base URL</span></div>
+          <code class="api-base-url">{{ app_url }}</code>
+        </div>
+        <button type="button" class="copy-btn" data-copy="{{ app_url }}" data-copy-msg="Base URL copied" aria-label="Copy base URL" title="Copy base URL">{{ icons.icon("copy") }}</button>
+      </div>
+      <div class="api-note">{{ icons.icon("info") }} <span>The API key selects the workspace. There is no workspace parameter on <span class="font-mono">/api/v1/*</span> — create a key from <a class="link" href="/{{ ws.slug }}/settings/tokens">Settings → API Keys</a> in each workspace you want to automate.</span></div>
+
+      <div class="section-label mt-4"><span>Quickstart</span></div>
+      <div class="flex flex-col gap-3">
+        <div>
+          <div class="section-label"><span>List links</span><span>links.read</span></div>
+          <div class="code-block-wrap">
+            <button type="button" class="copy-btn" data-copy-target="#api-code-list" aria-label="Copy List links example" title="Copy example">{{ icons.icon("copy") }}</button>
+            <pre class="code-block" id="api-code-list">curl "{{ app_url }}/api/v1/links?page=1&amp;perPage=20" \
+  -H "Authorization: Bearer YOUR_API_KEY"</pre>
+          </div>
+        </div>
+        <div>
+          <div class="section-label"><span>Create a link in a folder with a custom key rule</span><span>links.write</span></div>
+          <div class="code-block-wrap">
+            <button type="button" class="copy-btn" data-copy-target="#api-code-create" aria-label="Copy Create link example" title="Copy example">{{ icons.icon("copy") }}</button>
+            <pre class="code-block" id="api-code-create">curl -X POST "{{ app_url }}/api/v1/links" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://example.com/spring-sale",
+    "title": "Spring sale",
+    "domain": "go.example.com",
+    "folder": "Campaigns",
+    "keyRule": "xx##-x##x",
+    "tags": ["campaign", "spring"],
+    "trackConversion": true
+  }'</pre>
+          </div>
+        </div>
+        <div>
+          <div class="section-label"><span>Read analytics</span><span>analytics.read</span></div>
+          <div class="code-block-wrap">
+            <button type="button" class="copy-btn" data-copy-target="#api-code-analytics" aria-label="Copy Analytics example" title="Copy example">{{ icons.icon("copy") }}</button>
+            <pre class="code-block" id="api-code-analytics">curl "{{ app_url }}/api/v1/analytics?interval=30d" \
+  -H "Authorization: Bearer YOUR_API_KEY"</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="settings-card api-section" id="api-auth">
+      <div class="api-section-head">
+        <div>
+          <h2>{{ icons.icon("key") }} Authentication &amp; scopes</h2>
+          <p class="desc">Send your API key as a bearer token on every <span class="font-mono">/api/v1/*</span> request.</p>
+        </div>
+      </div>
+      <div class="code-block-wrap">
+        <button type="button" class="copy-btn" data-copy-target="#api-code-auth" aria-label="Copy Authorization header" title="Copy header">{{ icons.icon("copy") }}</button>
+        <pre class="code-block" id="api-code-auth">Authorization: Bearer unigo_YOUR_API_KEY</pre>
+      </div>
+      <p class="hint">API keys are created per workspace in <a class="link" href="/{{ ws.slug }}/settings/tokens">Settings → API Keys</a>. The full key is shown only once; UniGo stores only its hash. Keys can expire or be revoked at any time.</p>
+      <div class="table-wrap mt-4">
+        <table class="table table-api">
+          <thead><tr><th>Scope</th><th>Grants access to</th></tr></thead>
+          <tbody>
+            <tr><td><span class="scope-chip">links.read</span></td><td>List/read links and list folders</td></tr>
+            <tr><td><span class="scope-chip">links.write</span></td><td>Create, update and delete links</td></tr>
+            <tr><td><span class="scope-chip">domains.read</span></td><td>List custom domains</td></tr>
+            <tr><td><span class="scope-chip">domains.write</span></td><td>Add custom domains</td></tr>
+            <tr><td><span class="scope-chip">analytics.read</span></td><td>Read analytics, timeseries and breakdowns</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="table-wrap mt-4">
+        <table class="table table-api">
+          <thead><tr><th>Status</th><th>Error code</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><span class="badge badge-red">401</span></td><td class="font-mono text-xs">missing_api_key</td><td>No <span class="font-mono">Authorization: Bearer</span> header was sent</td></tr>
+            <tr><td><span class="badge badge-red">401</span></td><td class="font-mono text-xs">invalid_api_key</td><td>The key is invalid or has been revoked</td></tr>
+            <tr><td><span class="badge badge-red">401</span></td><td class="font-mono text-xs">expired_api_key</td><td>The key's expiration date has passed</td></tr>
+            <tr><td><span class="badge badge-amber">403</span></td><td class="font-mono text-xs">insufficient_scope</td><td>The key does not have the required scope</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="settings-card api-section" id="api-errors">
+      <div class="api-section-head">
+        <div>
+          <h2>{{ icons.icon("alert") }} Errors &amp; conventions</h2>
+          <p class="desc">Every API response is UTF-8 JSON. Dates and timestamps in responses are Unix epoch milliseconds unless noted otherwise.</p>
+        </div>
+      </div>
+      <div class="section-label"><span>Error response</span></div>
+      <div class="code-block-wrap">
+        <button type="button" class="copy-btn" data-copy-target="#api-code-error" aria-label="Copy error example" title="Copy example">{{ icons.icon("copy") }}</button>
+        <pre class="code-block" id="api-code-error">{
+  "error": {
+    "code": "unprocessable_entity",
+    "message": "Invalid link data.",
+    "errors": ["Enter a destination URL."]
+  }
+}</pre>
+      </div>
+      <ul class="api-bullets">
+        <li><strong>Pagination:</strong> list endpoints use <span class="font-mono">page</span> (starts at 1) and <span class="font-mono">perPage</span> (1–100, default 10). Link lists also return the total in the <span class="font-mono">X-Total-Count</span> response header.</li>
+        <li><strong>Partial updates:</strong> <span class="font-mono">PATCH</span> only changes the fields you send. Sending <span class="font-mono">null</span> clears an optional field; omitting it leaves it unchanged.</li>
+        <li><strong>Timestamps:</strong> input dates (<span class="font-mono">expiresAt</span>, analytics <span class="font-mono">from</span>/<span class="font-mono">to</span>) accept ISO 8601 strings or Unix timestamps. Output timestamps are epoch milliseconds.</li>
+        <li><strong>Validation errors:</strong> return <span class="badge badge-amber">422</span> with an <span class="font-mono">error.errors</span> array describing each problem.</li>
+      </ul>
+    </section>
+
+    <section class="settings-card api-section" id="api-links">
+      <div class="api-section-head">
+        <div>
+          <h2>{{ icons.icon("link") }} Links</h2>
+          <p class="desc">Create, read, filter, update and delete short links. Supports every field in the link builder.</p>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="table table-api">
+          <thead><tr><th>Method</th><th>Endpoint</th><th>Scope</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><span class="badge badge-green">GET</span></td><td class="font-mono text-xs">/api/v1/links</td><td><span class="scope-chip">links.read</span></td><td>List and filter links</td></tr>
+            <tr><td><span class="badge badge-blue">POST</span></td><td class="font-mono text-xs">/api/v1/links</td><td><span class="scope-chip">links.write</span></td><td>Create a link</td></tr>
+            <tr><td><span class="badge badge-green">GET</span></td><td class="font-mono text-xs">/api/v1/links/{id}</td><td><span class="scope-chip">links.read</span></td><td>Retrieve one link</td></tr>
+            <tr><td><span class="badge badge-amber">PATCH</span></td><td class="font-mono text-xs">/api/v1/links/{id}</td><td><span class="scope-chip">links.write</span></td><td>Partially update a link</td></tr>
+            <tr><td><span class="badge badge-red">DELETE</span></td><td class="font-mono text-xs">/api/v1/links/{id}</td><td><span class="scope-chip">links.write</span></td><td>Delete a link and its analytics history</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="api-subhead">List links — <span class="font-mono">GET /api/v1/links</span></h3>
+      <div class="table-wrap">
+        <table class="table table-api">
+          <thead><tr><th>Query parameter</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td class="font-mono text-xs">search</td><td>Match title, description, key or destination URL</td></tr>
+            <tr><td class="font-mono text-xs">domain</td><td>Filter by link domain (hostname)</td></tr>
+            <tr><td class="font-mono text-xs">tag</td><td>Filter by tag ID</td></tr>
+            <tr><td class="font-mono text-xs">folder</td><td>Filter by folder ID</td></tr>
+            <tr><td class="font-mono text-xs">archived</td><td>Set to <span class="font-mono">1</span> or <span class="font-mono">true</span> to list archived links instead of active links</td></tr>
+            <tr><td class="font-mono text-xs">sort</td><td><span class="font-mono">newest</span> (default), <span class="font-mono">oldest</span>, <span class="font-mono">clicks</span>, <span class="font-mono">leads</span>, <span class="font-mono">updated</span></td></tr>
+            <tr><td class="font-mono text-xs">page</td><td>Page number, starting at 1</td></tr>
+            <tr><td class="font-mono text-xs">perPage</td><td>Results per page, 1–100 (default 10)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="hint">Use <span class="font-mono">archived=true</span> to list archived links. Returns a JSON array of link objects and the <span class="font-mono">X-Total-Count</span> header.</p>
+
+      <h3 class="api-subhead">Create link — <span class="font-mono">POST /api/v1/links</span></h3>
+      <p class="api-text">Send a JSON object. Only <span class="font-mono">url</span> is required. If <span class="font-mono">domain</span> is omitted, the workspace's primary domain is used. If <span class="font-mono">key</span> is omitted or empty, UniGo generates a unique key using the workspace rule or <span class="font-mono">keyRule</span>.</p>
+      <div class="table-wrap">
+        <table class="table table-api">
+          <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td class="font-mono text-xs">url</td><td>string</td><td><strong>Required.</strong> Destination http/https URL</td></tr>
+            <tr><td class="font-mono text-xs">domain</td><td>string</td><td>Allowed domain in this workspace; default is the primary domain</td></tr>
+            <tr><td class="font-mono text-xs">key</td><td>string</td><td>Custom backhalf; multi-segment keys like <span class="font-mono">docs/start</span> are supported</td></tr>
+            <tr><td class="font-mono text-xs">keyRule</td><td>string</td><td>Per-request key rule used when <span class="font-mono">key</span> is omitted, e.g. <span class="font-mono">xx##-x##x</span>, <span class="font-mono">zzzz-zzzz</span>, <span class="font-mono">xxxx-####</span>, <span class="font-mono">4-12</span> or <span class="font-mono">8</span>. Ignored when <span class="font-mono">key</span> is supplied</td></tr>
+            <tr><td class="font-mono text-xs">title</td><td>string</td><td>Link title (max 200 chars)</td></tr>
+            <tr><td class="font-mono text-xs">description</td><td>string</td><td>Description / social preview text (max 1000 chars)</td></tr>
+            <tr><td class="font-mono text-xs">image</td><td>string</td><td>Social preview image URL</td></tr>
+            <tr><td class="font-mono text-xs">video</td><td>string</td><td>Social preview video URL</td></tr>
+            <tr><td class="font-mono text-xs">expiredUrl</td><td>string</td><td>Redirect destination after expiration; overrides the domain default</td></tr>
+            <tr><td class="font-mono text-xs">expiresAt</td><td>string / number</td><td>Expiration as ISO 8601 or Unix seconds/milliseconds</td></tr>
+            <tr><td class="font-mono text-xs">password</td><td>string</td><td>Set a password; on <span class="font-mono">PATCH</span> send <span class="font-mono">null</span> or <span class="font-mono">""</span> to clear it</td></tr>
+            <tr><td class="font-mono text-xs">maxClicks</td><td>number</td><td>Total click limit before the link stops redirecting</td></tr>
+            <tr><td class="font-mono text-xs">trackConversion</td><td>boolean</td><td>Append a click ID (<span class="font-mono">unigo_id</span>) to destination URLs and track conversions</td></tr>
+            <tr><td class="font-mono text-xs">doIndex</td><td>boolean</td><td>Allow search-engine indexing (default sends <span class="font-mono">X-Robots-Tag: noindex</span>)</td></tr>
+            <tr><td class="font-mono text-xs">proxy</td><td>boolean</td><td>Proxy custom social metadata to bots instead of redirecting them</td></tr>
+            <tr><td class="font-mono text-xs">rewrite</td><td>boolean</td><td>Cloak the destination in an iframe while keeping the short URL</td></tr>
+            <tr><td class="font-mono text-xs">ios / android</td><td>string</td><td>Device-specific destination URLs</td></tr>
+            <tr><td class="font-mono text-xs">geo</td><td>object</td><td>Map of 2-letter country codes to destination URLs, e.g. <span class="font-mono">{"US":"https://example.com/us"}</span></td></tr>
+            <tr><td class="font-mono text-xs">utm_source / utm_medium / utm_campaign / utm_term / utm_content</td><td>string</td><td>UTM parameters appended to the destination URL</td></tr>
+            <tr><td class="font-mono text-xs">ref</td><td>string</td><td>Ref parameter appended to the destination URL</td></tr>
+            <tr><td class="font-mono text-xs">tags</td><td>string[]</td><td>Tag names; existing tags are reused and new names are created automatically</td></tr>
+            <tr><td class="font-mono text-xs">folderId</td><td>string</td><td>Existing folder ID in this workspace</td></tr>
+            <tr><td class="font-mono text-xs">folder</td><td>string</td><td>Existing folder name in this workspace (case-insensitive); used only if <span class="font-mono">folderId</span> is omitted</td></tr>
+            <tr><td class="font-mono text-xs">comments</td><td>string</td><td>Internal notes (max 1000 chars)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="hint">Example above: <span class="font-mono">folder</span> resolves <span class="font-mono">Campaigns</span> in the API key's workspace; <span class="font-mono">keyRule</span> generates a unique key shaped like <span class="font-mono">ab12-c34d</span>. Invalid fields return <span class="badge badge-amber">422</span>.</p>
+
+      <h3 class="api-subhead">Update link — <span class="font-mono">PATCH /api/v1/links/{id}</span></h3>
+      <p class="api-text">Send only the fields to change (same field names as create). Set optional fields to <span class="font-mono">null</span> to clear them, including <span class="font-mono">folder</span>/<span class="font-mono">folderId</span>, <span class="font-mono">tags</span>, <span class="font-mono">geo</span>, <span class="font-mono">maxClicks</span>, <span class="font-mono">expiresAt</span>, <span class="font-mono">expiredUrl</span> and <span class="font-mono">password</span>. Send <span class="font-mono">keyRule</span> only on create; it is ignored on update.</p>
+      <div class="code-block-wrap">
+        <button type="button" class="copy-btn" data-copy-target="#api-code-patch" aria-label="Copy update example" title="Copy example">{{ icons.icon("copy") }}</button>
+        <pre class="code-block" id="api-code-patch">curl -X PATCH "{{ app_url }}/api/v1/links/lnk_EXAMPLE" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Updated title", "folder": "Campaigns", "tags": ["launch"]}'</pre>
+      </div>
+
+      <h3 class="api-subhead">Delete link — <span class="font-mono">DELETE /api/v1/links/{id}</span></h3>
+      <div class="code-block-wrap">
+        <button type="button" class="copy-btn" data-copy-target="#api-code-delete" aria-label="Copy delete example" title="Copy example">{{ icons.icon("copy") }}</button>
+        <pre class="code-block" id="api-code-delete">curl -X DELETE "{{ app_url }}/api/v1/links/lnk_EXAMPLE" \
+  -H "Authorization: Bearer YOUR_API_KEY"</pre>
+      </div>
+      <p class="hint">Response: <span class="font-mono">{"deleted": true, "id": "lnk_EXAMPLE"}</span>.</p>
+
+      <h3 class="api-subhead">Link response shape</h3>
+      <div class="code-block-wrap">
+        <button type="button" class="copy-btn" data-copy-target="#api-code-link-json" aria-label="Copy link response" title="Copy example">{{ icons.icon("copy") }}</button>
+        <pre class="code-block" id="api-code-link-json">{
+  "id": "lnk_abc123",
+  "domain": "go.example.com",
+  "key": "spring",
+  "shortLink": "https://go.example.com/spring",
+  "url": "https://example.com/spring-sale",
+  "title": "Spring sale",
+  "description": null,
+  "image": null,
+  "video": null,
+  "tags": ["campaign", "spring"],
+  "folderId": "fld_xyz789",
+  "folder": "Campaigns",
+  "archived": false,
+  "expiresAt": null,
+  "expiredUrl": null,
+  "passwordProtected": false,
+  "maxClicks": null,
+  "clicks": 0,
+  "leads": 0,
+  "sales": 0,
+  "saleAmount": 0,
+  "trackConversion": true,
+  "proxy": false,
+  "rewrite": false,
+  "doIndex": false,
+  "ios": null,
+  "android": null,
+  "geo": null,
+  "utm_source": null,
+  "utm_medium": null,
+  "utm_campaign": null,
+  "utm_term": null,
+  "utm_content": null,
+  "ref": null,
+  "comments": null,
+  "createdAt": 1766553600000,
+  "updatedAt": 1766553600000,
+  "lastClickedAt": null
+}</pre>
+      </div>
+    </section>
+
+    <section class="settings-card api-section" id="api-folders">
+      <div class="api-section-head">
+        <div>
+          <h2>{{ icons.icon("folder") }} Folders</h2>
+          <p class="desc">List folders in this workspace so you can assign links with <span class="font-mono">folderId</span> or use <span class="font-mono">folder</span> by name.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="table table-api">
+          <thead><tr><th>Method</th><th>Endpoint</th><th>Scope</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><span class="badge badge-green">GET</span></td><td class="font-mono text-xs">/api/v1/folders</td><td><span class="scope-chip">links.read</span></td><td>List workspace folders</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="code-block-wrap mt-3">
+        <button type="button" class="copy-btn" data-copy-target="#api-code-folders" aria-label="Copy folders response" title="Copy example">{{ icons.icon("copy") }}</button>
+        <pre class="code-block" id="api-code-folders">[
+  {
+    "id": "fld_xyz789",
+    "name": "Campaigns",
+    "description": "Launch campaigns",
+    "linkCount": 4,
+    "createdAt": 1766553600000,
+    "updatedAt": 1766553600000
+  }
+]</pre>
+      </div>
+      <p class="hint">Folders are created, renamed and deleted in the dashboard under Library → Folders. Assign a link to a folder on create/update with <span class="font-mono">folderId</span> or <span class="font-mono">folder</span> (name, case-insensitive).</p>
+    </section>
+
+    <section class="settings-card api-section" id="api-domains">
+      <div class="api-section-head">
+        <div>
+          <h2>{{ icons.icon("globe") }} Domains</h2>
+          <p class="desc">List custom domains and add new domains. Domain verification, editing, renaming, primary selection and deletion remain dashboard actions.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="table table-api">
+          <thead><tr><th>Method</th><th>Endpoint</th><th>Scope</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><span class="badge badge-green">GET</span></td><td class="font-mono text-xs">/api/v1/domains</td><td><span class="scope-chip">domains.read</span></td><td>List custom domains in this workspace</td></tr>
+            <tr><td><span class="badge badge-blue">POST</span></td><td class="font-mono text-xs">/api/v1/domains</td><td><span class="scope-chip">domains.write</span></td><td>Add a custom domain and return DNS records</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3 class="api-subhead">Add domain — <span class="font-mono">POST /api/v1/domains</span></h3>
+      <div class="code-block-wrap">
+        <button type="button" class="copy-btn" data-copy-target="#api-code-domain-create" aria-label="Copy add domain example" title="Copy example">{{ icons.icon("copy") }}</button>
+        <pre class="code-block" id="api-code-domain-create">curl -X POST "{{ app_url }}/api/v1/domains" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"slug": "go.example.com"}'</pre>
+      </div>
+      <p class="hint">Body field <span class="font-mono">slug</span> (alias <span class="font-mono">domain</span>) is required: hostname only, no scheme or path. Duplicate domains return <span class="badge badge-amber">409</span> <span class="font-mono">domain_taken</span>.</p>
+      <div class="code-block-wrap mt-3">
+        <button type="button" class="copy-btn" data-copy-target="#api-code-domain-json" aria-label="Copy domain response" title="Copy example">{{ icons.icon("copy") }}</button>
+        <pre class="code-block" id="api-code-domain-json">{
+  "id": "dom_abc123",
+  "slug": "go.example.com",
+  "verified": false,
+  "verification": {
+    "txtRecord": "_unigo.go.example.com",
+    "txtValue": "unigo-verify=TOKEN",
+    "cnameTarget": "{{ cname_target }}"
+  },
+  "createdAt": 1766553600000
+}</pre>
+      </div>
+      <p class="hint">Point a CNAME (or A/AAAA for apex domains) at your UniGo host, add the TXT record, then click Verify in the dashboard. GET <span class="font-mono">/api/v1/domains</span> returns <span class="font-mono">id</span>, <span class="font-mono">slug</span>, <span class="font-mono">verified</span>, <span class="font-mono">primary</span>, <span class="font-mono">notFoundUrl</span>, <span class="font-mono">expiredUrl</span>, <span class="font-mono">linkCount</span> and <span class="font-mono">createdAt</span>.</p>
+    </section>
+
+    <section class="settings-card api-section" id="api-analytics">
+      <div class="api-section-head">
+        <div>
+          <h2>{{ icons.icon("chart") }} Analytics</h2>
+          <p class="desc">Read aggregated clicks, unique visitors, QR scans, conversions and breakdowns for this workspace.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="table table-api">
+          <thead><tr><th>Method</th><th>Endpoint</th><th>Scope</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><span class="badge badge-green">GET</span></td><td class="font-mono text-xs">/api/v1/analytics</td><td><span class="scope-chip">analytics.read</span></td><td>Aggregated analytics with optional filters</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="table-wrap mt-3">
+        <table class="table table-api">
+          <thead><tr><th>Query parameter</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td class="font-mono text-xs">interval</td><td><span class="font-mono">24h</span>, <span class="font-mono">7d</span>, <span class="font-mono">30d</span> (default), <span class="font-mono">90d</span>, <span class="font-mono">1y</span> or <span class="font-mono">all</span></td></tr>
+            <tr><td class="font-mono text-xs">from / to</td><td>Custom date range (<span class="font-mono">YYYY-MM-DD</span>, UTC); both are required to apply the range</td></tr>
+            <tr><td class="font-mono text-xs">linkId / link_id</td><td>Filter by link ID</td></tr>
+            <tr><td class="font-mono text-xs">domain</td><td>Filter by domain hostname</td></tr>
+            <tr><td class="font-mono text-xs">tag / folder</td><td>Filter by tag ID / folder ID</td></tr>
+            <tr><td class="font-mono text-xs">country / region / city</td><td>Geographic filters (country as 2-letter code)</td></tr>
+            <tr><td class="font-mono text-xs">device / browser / os</td><td>Device, browser or operating-system filters</td></tr>
+            <tr><td class="font-mono text-xs">referrer / trigger</td><td>Referrer domain, or trigger <span class="font-mono">click</span> / <span class="font-mono">qr</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="code-block-wrap mt-3">
+        <button type="button" class="copy-btn" data-copy-target="#api-code-analytics-json" aria-label="Copy analytics example" title="Copy example">{{ icons.icon("copy") }}</button>
+        <pre class="code-block" id="api-code-analytics-json">{
+  "interval": "30d",
+  "clicks": 12482,
+  "uniqueVisitors": 9014,
+  "qrScans": 468,
+  "leads": 37,
+  "sales": 12,
+  "revenue": 58800,
+  "timeseries": [{"label": "Dec 1", "full": "Dec 1, 2026", "value": 320}],
+  "topLinks": [{"label": "go.example.com/spring", "clicks": 1204}],
+  "destinations": [],
+  "referrers": [],
+  "countries": [],
+  "regions": [],
+  "cities": [],
+  "devices": [],
+  "browsers": [],
+  "os": [],
+  "trigger": []
+}</pre>
+      </div>
+      <div class="code-block-wrap mt-3">
+        <button type="button" class="copy-btn" data-copy-target="#api-code-analytics-filtered" aria-label="Copy filtered analytics example" title="Copy example">{{ icons.icon("copy") }}</button>
+        <pre class="code-block" id="api-code-analytics-filtered">curl "{{ app_url }}/api/v1/analytics?interval=7d&amp;linkId=lnk_EXAMPLE&amp;country=US" \
+  -H "Authorization: Bearer YOUR_API_KEY"</pre>
+      </div>
+    </section>
+
+    <section class="settings-card api-section" id="api-conversions">
+      <div class="api-section-head">
+        <div>
+          <h2>{{ icons.icon("zap") }} Conversion tracking</h2>
+          <p class="desc">Public endpoints for reporting leads and sales against a click ID. No API key required; CORS is enabled for browser and server callers.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="table table-api">
+          <thead><tr><th>Method</th><th>Endpoint</th><th>Auth</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><span class="badge badge-blue">POST</span> <span class="badge badge-green">GET</span></td><td class="font-mono text-xs">/api/track/lead</td><td>Public</td><td>Record a lead conversion</td></tr>
+            <tr><td><span class="badge badge-blue">POST</span> <span class="badge badge-green">GET</span></td><td class="font-mono text-xs">/api/track/sale</td><td>Public</td><td>Record a sale conversion with amount</td></tr>
+            <tr><td><span class="badge badge-gray">OPTIONS</span></td><td class="font-mono text-xs">/api/track/*</td><td>Public</td><td>CORS preflight</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="table-wrap mt-3">
+        <table class="table table-api">
+          <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td class="font-mono text-xs">click_id</td><td>string</td><td><strong>Required.</strong> The <span class="font-mono">unigo_id</span> appended to the destination URL (aliases: <span class="font-mono">unigo_id</span>, <span class="font-mono">clickId</span>, <span class="font-mono">unigoId</span>)</td></tr>
+            <tr><td class="font-mono text-xs">amount</td><td>number</td><td><strong>Required for sales.</strong> Non-negative amount in the smallest currency unit (e.g. cents); aliases <span class="font-mono">value</span>, <span class="font-mono">sale_amount</span></td></tr>
+            <tr><td class="font-mono text-xs">currency</td><td>string</td><td>ISO currency code, e.g. <span class="font-mono">USD</span></td></tr>
+            <tr><td class="font-mono text-xs">customer_name / customer_email / customer_id</td><td>string</td><td>Optional customer attribution fields (aliases <span class="font-mono">name</span>/<span class="font-mono">customerName</span>, <span class="font-mono">email</span>/<span class="font-mono">customerEmail</span>, <span class="font-mono">customerId</span>)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="hint">Values may be sent as query parameters or as a JSON body with <span class="font-mono">Content-Type: application/json</span> (form-encoded bodies are also accepted). Success returns <span class="badge badge-green">201</span> <span class="font-mono">{"ok": true, "id": "cnv_...", "event": "sale", "clickId": "..."}</span>.</p>
+      <div class="code-block-wrap mt-3">
+        <button type="button" class="copy-btn" data-copy-target="#api-code-track" aria-label="Copy conversion examples" title="Copy example">{{ icons.icon("copy") }}</button>
+        <pre class="code-block" id="api-code-track"># Lead (no body needed)
+curl -X POST "{{ app_url }}/api/track/lead?click_id=YOUR_CLICK_ID&amp;customer_email=lead@example.com"
+
+# Sale - amount in the smallest currency unit (e.g. cents)
+curl -X POST "{{ app_url }}/api/track/sale" \
+  -H "Content-Type: application/json" \
+  -d '{"click_id":"YOUR_CLICK_ID","amount":4900,"currency":"USD"}'</pre>
+      </div>
+    </section>
+
+    <section class="settings-card api-section" id="api-qr">
+      <div class="api-section-head">
+        <div>
+          <h2>{{ icons.icon("qr") }} QR codes</h2>
+          <p class="desc">Public QR image endpoints. Link QR codes encode <span class="font-mono">?qr=1</span> so scans are tracked separately in analytics.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="table table-api">
+          <thead><tr><th>Method</th><th>Endpoint</th><th>Auth</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><span class="badge badge-green">GET</span></td><td class="font-mono text-xs">/api/qr/{link_id}</td><td>Public</td><td>QR code for a link targeting <span class="font-mono">https://domain/key?qr=1</span></td></tr>
+            <tr><td><span class="badge badge-green">GET</span></td><td class="font-mono text-xs">/api/qr/preview</td><td>Public</td><td>Render SVG QR for arbitrary text</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="table-wrap mt-3">
+        <table class="table table-api">
+          <thead><tr><th>Parameter</th><th>Endpoint</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td class="font-mono text-xs">format</td><td>qr/{link_id}</td><td><span class="font-mono">svg</span> (default) or <span class="font-mono">png</span></td></tr>
+            <tr><td class="font-mono text-xs">size</td><td>both</td><td>Pixel size: 128–2048 for link QR (default 512); 64–1024 for preview (default 256)</td></tr>
+            <tr><td class="font-mono text-xs">color / bg</td><td>both</td><td>Foreground / background hex colors (URL-encode <span class="font-mono">#</span> as <span class="font-mono">%23</span>); defaults <span class="font-mono">#000000</span> / <span class="font-mono">#ffffff</span></td></tr>
+            <tr><td class="font-mono text-xs">download</td><td>qr/{link_id}</td><td>Pass <span class="font-mono">1</span> or <span class="font-mono">true</span> to send <span class="font-mono">Content-Disposition: attachment</span></td></tr>
+            <tr><td class="font-mono text-xs">text</td><td>qr/preview</td><td><strong>Required.</strong> Text to encode (max 2048 chars)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="code-block-wrap mt-3">
+        <button type="button" class="copy-btn" data-copy-target="#api-code-qr" aria-label="Copy QR examples" title="Copy example">{{ icons.icon("copy") }}</button>
+        <pre class="code-block" id="api-code-qr"># Download a PNG for a link
+curl "{{ app_url }}/api/qr/lnk_EXAMPLE?format=png&amp;size=512&amp;download=1" -o qr.png
+
+# Preview SVG for any text
+curl "{{ app_url }}/api/qr/preview?text=https%3A%2F%2Fexample.com&amp;size=256" -o preview.svg</pre>
+      </div>
+    </section>
+
+    <section class="settings-card api-section" id="api-public">
+      <div class="api-section-head">
+        <div>
+          <h2>{{ icons.icon("terminal") }} Public helpers</h2>
+          <p class="desc">Operational and dashboard helper endpoints.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="table table-api">
+          <thead><tr><th>Method</th><th>Endpoint</th><th>Auth</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><span class="badge badge-green">GET</span></td><td class="font-mono text-xs">/health</td><td>Public</td><td>Service health, database, cache and version JSON</td></tr>
+            <tr><td><span class="badge badge-green">GET</span></td><td class="font-mono text-xs">/api/metatags?url=...</td><td>Session cookie</td><td>Fetch page title, description and social image used by the link builder</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="code-block-wrap mt-3">
+        <button type="button" class="copy-btn" data-copy-target="#api-code-health" aria-label="Copy health example" title="Copy example">{{ icons.icon("copy") }}</button>
+        <pre class="code-block" id="api-code-health">curl "{{ app_url }}/health"</pre>
+      </div>
+      <p class="hint"><span class="font-mono">/api/metatags</span> requires a signed-in dashboard session (not an API bearer token); it validates the URL and only fetches public http/https pages.</p>
+    </section>
+
+    <section class="settings-card api-section" id="api-webhooks">
+      <div class="api-section-head">
+        <div>
+          <h2>{{ icons.icon("webhook") }} Webhooks</h2>
+          <p class="desc">Configure webhook endpoints in <a class="link" href="/{{ ws.slug }}/settings/webhooks">Settings → Webhooks</a>. Delivery payloads are JSON signed with HMAC-SHA256.</p>
+        </div>
+      </div>
+      <ul class="api-bullets">
+        <li><strong>Signature header:</strong> <span class="font-mono">X-Unigo-Signature: sha256=&lt;hex&gt;</span>, computed over the raw request body using the webhook signing secret.</li>
+        <li><strong>Events:</strong> <span class="scope-chip">link.created</span> <span class="scope-chip">link.updated</span> <span class="scope-chip">link.deleted</span> <span class="scope-chip">link.clicked</span> <span class="scope-chip">lead.created</span> <span class="scope-chip">sale.created</span></li>
+        <li><strong>Delivery:</strong> failed deliveries retry with backoff; a webhook is automatically disabled after 15 consecutive failures and re-enabled when edited.</li>
+      </ul>
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -71,22 +71,17 @@
       {% endif %}
     </div>
 
-    {% if not d.verified %}
     <div class="dns-box">
-      <div class="text-xs text-subtle" style="font-weight:500">DNS records — add these at your DNS provider</div>
-      <div class="dns-row">
-        <span class="dns-type">TXT</span>
-        <span class="dns-val" title="_unigo.{{ d.slug }}">_unigo.{{ d.slug }} → unigo-verify={{ d.verification_token }}</span>
-        <button type="button" class="copy-btn" data-copy="unigo-verify={{ d.verification_token }}" aria-label="Copy TXT value" title="Copy TXT value">{{ icons.icon("copy") }}</button>
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div class="dns-box-title">DNS records <span class="text-xs text-subtle" style="font-weight:400">· {{ "verified reference" if d.verified else "add these at your DNS provider" }}</span></div>
+        {% if d.verified %}<span class="badge badge-green">{{ icons.icon("check") }} Verified</span>{% else %}<span class="badge badge-amber">{{ icons.icon("clock") }} Pending DNS</span>{% endif %}
       </div>
-      <div class="dns-row">
-        <span class="dns-type">CNAME</span>
-        <span class="dns-val" title="{{ d.slug }} → {{ cname_target }}">{{ d.slug }} → {{ cname_target }}</span>
-        <button type="button" class="copy-btn" data-copy="{{ cname_target }}" aria-label="Copy CNAME target" title="Copy CNAME target">{{ icons.icon("copy") }}</button>
-      </div>
-      <div class="text-xs text-subtle">Use either a CNAME (subdomains) or an A/AAAA/ALIAS record (apex/root) at the domain itself - never both. The TXT record lives at _unigo.&lt;domain&gt;. Then verify below.</div>
+      {% set dns_slug = d.slug %}
+      {% set dns_token = d.verification_token %}
+      {% set dns_cname = cname_target %}
+      {% include "domains/_dns_records.html" %}
+      <div class="text-xs text-subtle">Use either a CNAME (subdomains) or an A/AAAA/ALIAS record (apex/root) at the domain itself - never both. The TXT record lives at _unigo.&lt;domain&gt;.{% if not d.verified %} Then verify below.{% endif %}</div>
     </div>
-    {% endif %}
 
     <div class="entity-foot">
       <span class="entity-meta">

@@ -122,6 +122,7 @@ pub fn router(state: SharedState) -> Router {
         .route("/{ws}/settings/groups", post(groups::workspace_group_grant))
         .route("/{ws}/settings/groups/{group_id}/revoke", post(groups::workspace_group_revoke))
         .route("/{ws}/settings/tokens", get(settings::tokens_page).post(settings::token_create))
+        .route("/{ws}/settings/api", get(settings::api_reference_page))
         .route("/{ws}/settings/tokens/new", get(settings::token_new_modal))
         .route("/{ws}/settings/tokens/{id}/delete", post(settings::token_delete))
         .route("/{ws}/settings/webhooks", get(settings::webhooks_page).post(settings::webhook_create))
